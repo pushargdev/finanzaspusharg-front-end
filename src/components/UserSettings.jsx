@@ -7,6 +7,8 @@ export default function UserSettings({ currentUser, setCurrentUser }) {
   const [alias, setAlias] = useState(currentUser?.alias || '');
   const [email, setEmail] = useState(currentUser?.email || 'admin@pusharg.com');
   const [password, setPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [error, setError] = useState('');
   const [defaultCurrency, setDefaultCurrency] = useState(currentUser?.defaultCurrency || 'ARS');
   const [dolarBlueRate, setDolarBlueRate] = useState(currentUser?.dolarBlueRate || 1280);
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -14,8 +16,11 @@ export default function UserSettings({ currentUser, setCurrentUser }) {
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setSavedSuccess(false);
+    setError('');
+    if (password && password.length < 10) return setError('La contraseña nueva necesita al menos 10 caracteres.');
+    if (password && !currentPassword) return setError('Para cambiar la contraseña escribí también la actual.');
+    setLoading(true);
 
     try {
       const updated = await updateUserProfile({
@@ -23,27 +28,19 @@ export default function UserSettings({ currentUser, setCurrentUser }) {
         alias,
         email,
         password: password || undefined,
+        currentPassword: password ? currentPassword : undefined,
         defaultCurrency,
         dolarBlueRate: parseFloat(dolarBlueRate) || 1280
       });
 
-      setCurrentUser(updated);
+      setCurrentUser({ ...currentUser, ...updated });
       setSavedSuccess(true);
       setPassword('');
+      setCurrentPassword('');
       setTimeout(() => setSavedSuccess(false), 3000);
     } catch (err) {
-      // Local fallback state update
-      const updatedLocal = {
-        ...currentUser,
-        name,
-        alias,
-        email,
-        defaultCurrency,
-        dolarBlueRate: parseFloat(dolarBlueRate) || 1280
-      };
-      setCurrentUser(updatedLocal);
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 3000);
+      // Never fake a success here: a password change that did not reach the server must say so.
+      setError(`${err.message || 'No se pudo guardar'}. Revisá la conexión y volvé a intentar.`);
     } finally {
       setLoading(false);
     }
@@ -61,13 +58,19 @@ export default function UserSettings({ currentUser, setCurrentUser }) {
           </div>
           <div>
             <h2 className="text-xl font-extrabold text-white">{name}{alias ? <span className="text-slate-400 font-semibold text-base"> · {alias}</span> : null}</h2>
-            <p className="text-xs text-slate-400">{email} • Rol: Admin Corporativo</p>
+            <p className="text-xs text-slate-400">{email} • Rol: {currentUser?.role || 'Miembro'}</p>
           </div>
         </div>
         <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
           <ShieldCheck className="w-3.5 h-3.5" /> Cuenta Verificada
         </span>
       </div>
+
+      {error && (
+        <div role="alert" className="p-4 rounded-xl bg-bad-bg border border-bad/30 text-bad text-xs font-bold">
+          {error}
+        </div>
+      )}
 
       {savedSuccess && (
         <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center gap-2 animate-fade-in">
@@ -126,15 +129,30 @@ export default function UserSettings({ currentUser, setCurrentUser }) {
             <span>Seguridad & Contraseña</span>
           </h3>
 
-          <div className="text-xs space-y-2">
-            <label className="block text-slate-300 font-semibold">Cambiar Contraseña (Dejar en blanco para conservar actual)</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Nueva contraseña (mínimo 6 caracteres)..."
-              className="w-full max-w-md px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-brand-purple"
-            />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <label className="block">
+              <span className="block text-slate-300 font-semibold mb-1">Contraseña actual</span>
+              <input
+                type="password"
+                name="current-password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-brand-purple"
+              />
+            </label>
+            <label className="block">
+              <span className="block text-slate-300 font-semibold mb-1">Contraseña nueva (vacía para no cambiarla)</span>
+              <input
+                type="password"
+                name="new-password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Mínimo 10 caracteres…"
+                className="w-full px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-brand-purple"
+              />
+            </label>
           </div>
         </div>
 

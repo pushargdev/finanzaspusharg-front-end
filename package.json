@@ -1,7 +1,8 @@
 {
   "name": "finanzaspusharg-front-end",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "appUrl": "",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -9,7 +10,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "electron:dev": "concurrently -k \"vite\" \"wait-on tcp:3000 && electron .\"",
-    "electron:build": "vite build && electron-builder --win"
+    "electron:build": "vite build && electron-builder --win",
+    "test:vault": "node scripts/vault-selfcheck.mjs",
+    "test:changelog": "node scripts/changelog-selfcheck.mjs"
   },
   "build": {
     "appId": "com.pusharg.finanzas",
@@ -34,8 +37,7 @@
     "canvas-confetti": "^1.9.4",
     "lucide-react": "^0.469.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "recharts": "^2.15.0"
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@types/react": "^18.3.18",

@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "front-offline",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "--port", "3000", "--strictPort", "--open", "false"],
+      "env": { "VITE_API_URL": "http://127.0.0.1:9/api" },
+      "port": 3000
+    }
+  ]
+}

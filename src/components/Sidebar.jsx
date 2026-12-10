@@ -1,157 +1,143 @@
 import React from 'react';
-import { 
-  LayoutDashboard, 
-  FolderKanban, 
-  Users,
-  Receipt, 
-  TrendingUp, 
-  Settings,
-  PlusCircle, 
-  DollarSign, 
-  LogOut,
-  Layers,
-  ArrowUpRight
-} from 'lucide-react';
+import { Home, FolderKanban, SquareCheckBig, CreditCard, Users, LockKeyhole, SlidersHorizontal, LogOut, RefreshCw } from 'lucide-react';
+import { Avatar } from './ui';
 
-export default function Sidebar({ activeTab, setActiveTab, onOpenNewTx, onOpenNewProject, currentUser, onLogout, dolar }) {
-  const rate = dolar?.promedio || currentUser?.dolarBlueRate || 1280;
-  const rateTime = dolar?.fecha
-    ? new Date(dolar.fecha).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-    : null;
-  const menuItems = [
-    { id: 'dashboard', label: 'Dashboard General', icon: LayoutDashboard, badge: null },
-    { id: 'projects', label: 'Proyectos & Cuentas', icon: FolderKanban, badge: '5 Activos' },
-    { id: 'clients', label: 'Clientes & Empresas', icon: Users, badge: null },
-    { id: 'transactions', label: 'Historial & Pagos', icon: Receipt, badge: null },
-    { id: 'analytics', label: 'Análisis & Métricas', icon: TrendingUp, badge: 'PRO' },
-    { id: 'settings', label: 'Configuración', icon: Settings, badge: null },
-  ];
+export const NAV = [
+  { id: 'home', label: 'Inicio', icon: Home },
+  { id: 'projects', label: 'Proyectos', icon: FolderKanban },
+  { id: 'tasks', label: 'Tareas', icon: SquareCheckBig },
+  { id: 'payments', label: 'Pagos', icon: CreditCard },
+  { id: 'clients', label: 'Clientes', icon: Users },
+  { id: 'vault', label: 'Bóveda', icon: LockKeyhole },
+];
 
-  const userName = currentUser?.name || 'pushArg Studio';
-  const userAlias = currentUser?.alias || '';
-  const userEmail = currentUser?.email || 'admin@pusharg.com';
-  const userInitials = (userAlias || userName).slice(0, 2).toUpperCase();
+const navClass = (active) =>
+  `flex items-center gap-2.5 h-10 px-3 rounded-lg text-sm font-medium transition-colors ${
+    active ? 'bg-accent-bg text-white [&>svg]:text-[#A99DFF]' : 'text-[#A3A9BA] hover:bg-raise hover:text-ink'
+  }`;
 
+function Logo() {
   return (
-    <aside className="w-72 bg-[#0E1322] border-r border-[#1E293B] flex flex-col justify-between shrink-0 select-none">
-      {/* Top Branding */}
-      <div>
-        <div className="p-6 flex items-center gap-3.5 border-b border-[#1E293B]/70">
-          <div className="relative group">
-            <div className="absolute -inset-1 bg-gradient-to-r from-brand-purple to-brand-magenta rounded-xl blur opacity-75 group-hover:opacity-100 transition duration-300"></div>
-            <div className="relative w-11 h-11 bg-[#0F172A] rounded-xl p-1.5 flex items-center justify-center border border-white/10 shadow-md">
-              <img src="/logo.png" alt="pushArg Logo" className="w-full h-full object-contain" />
-            </div>
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="font-extrabold text-xl tracking-tight text-white">pushArg</span>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gradient-to-r from-brand-violet to-brand-magenta text-white uppercase tracking-wider">
-                FIN
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 font-medium mt-0.5">Gestión Financiera Multi-Proyecto</p>
-          </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="p-4 space-y-2">
-          <button
-            onClick={onOpenNewTx}
-            className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-brand-violet to-brand-magenta hover:from-purple-600 hover:to-pink-600 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-glow-purple transition-all duration-200 active:scale-[0.98]"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>Nuevo Movimiento</span>
-          </button>
-          
-          <button
-            onClick={onOpenNewProject}
-            className="w-full py-2 px-4 rounded-xl bg-[#1E293B]/80 hover:bg-[#28354D] text-slate-200 font-medium text-xs flex items-center justify-center gap-2 border border-slate-700/60 transition-all"
-          >
-            <Layers className="w-3.5 h-3.5 text-brand-purple" />
-            <span>Crear Proyecto</span>
-          </button>
-        </div>
-
-        {/* Navigation Menu */}
-        <nav className="px-3 py-2 space-y-1">
-          <p className="px-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Navegación Principal</p>
-          {menuItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-medium transition-all duration-150 ${
-                  isActive
-                    ? 'bg-gradient-to-r from-brand-purple/20 to-brand-magenta/10 text-white border border-brand-purple/40 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-[#1E293B]/40'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Icon className={`w-4 h-4 transition-colors ${isActive ? 'text-brand-magenta' : 'text-slate-400'}`} />
-                  <span>{item.label}</span>
-                </div>
-                {item.badge && (
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    item.badge === 'PRO' 
-                      ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                      : 'bg-brand-purple/20 text-brand-purple'
-                  }`}>
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+    <div className="flex items-center gap-2.5 px-2 py-1.5">
+      <img src="./logo.png" alt="" width="54" height="30" className="h-[30px] w-[54px] object-contain" />
+      <div className="min-w-0">
+        <div className="text-sm font-semibold leading-tight">pushArg</div>
+        <div className="text-xs text-mute">Finanzas &amp; equipo</div>
       </div>
+    </div>
+  );
+}
 
-      {/* Bottom Info & User Widget */}
-      <div className="p-4 space-y-3">
-        {/* Live Exchange Rate Widget (dólar blue en tiempo real) */}
-        <div className="p-3.5 rounded-xl bg-[#161E31] border border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-              <DollarSign className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-slate-400">Dólar Blue (vivo)</p>
-              <p className="text-xs font-bold text-white">${rate.toLocaleString('es-AR')} ARS</p>
-              {rateTime && <p className="text-[9px] text-slate-500">act. {rateTime}</p>}
-            </div>
+function Status({ live, onSync }) {
+  return (
+    <button type="button" onClick={onSync} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-mute hover:bg-raise hover:text-ink">
+      <span className={`h-2 w-2 rounded-full ${live ? 'bg-ok' : 'bg-warn'}`} aria-hidden="true" />
+      <span className="flex-1 text-left">{live ? 'Conectado al servidor' : 'Sin conexión · reintentar'}</span>
+      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+    </button>
+  );
+}
+
+export default function Sidebar({ tab, setTab, counts, projects, onOpenProject, currentUser, onLogout, dolar, live, onSync }) {
+  const name = currentUser?.alias || currentUser?.name || 'Equipo';
+  const active = projects.filter((p) => p.status !== 'Completado').slice(0, 5);
+  return (
+    <aside className="hidden lg:flex sticky top-0 h-screen w-[248px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-[#1C2029] bg-side px-3 py-4">
+      <Logo />
+
+      <nav aria-label="Principal" className="flex flex-col gap-0.5">
+        {NAV.map(({ id, label, icon: Icon }) => (
+          <a key={id} href={`#${id}`} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={navClass(tab === id)}>
+            <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+            {label}
+            {counts[id] ? (
+              <span className="ml-auto rounded-full bg-[#2A2550] px-1.5 text-[11px] font-semibold text-[#C9C1FF]">{counts[id]}</span>
+            ) : null}
+          </a>
+        ))}
+      </nav>
+
+      {active.length > 0 && (
+        <div>
+          <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-mute">Proyectos activos</p>
+          <div className="flex flex-col gap-0.5">
+            {active.map((p) => (
+              <a
+                key={p.id}
+                href="#projects"
+                onClick={() => onOpenProject(p.id)}
+                className="flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm text-[#A3A9BA] hover:bg-raise hover:text-ink"
+              >
+                <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: p.color }} aria-hidden="true" />
+                <span className="truncate">{p.name}</span>
+              </a>
+            ))}
           </div>
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md">
-            <ArrowUpRight className="w-3 h-3" /> vivo
-          </span>
         </div>
+      )}
 
-        {/* User Card */}
-        <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between">
-          <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-brand-violet to-brand-magenta p-0.5 shrink-0">
-              <div className="w-full h-full rounded-full bg-[#0F172A] flex items-center justify-center font-bold text-xs text-white">
-                {userInitials}
-              </div>
-            </div>
-            <div className="overflow-hidden">
-              <p className="text-xs font-bold text-slate-200 truncate">
-                {userName}{userAlias ? <span className="text-slate-400 font-semibold"> · {userAlias}</span> : null}
-              </p>
-              <p className="text-[10px] text-slate-400 truncate">{userEmail}</p>
-            </div>
+      <div className="mt-auto flex flex-col gap-3">
+        <Status live={live} onSync={onSync} />
+        <div className="rounded-[10px] border border-[#22262F] bg-panel p-3">
+          <div className="flex items-baseline justify-between text-xs text-mute">
+            <span>Dólar blue</span>
+            {dolar?.fecha && (
+              <span>{new Date(dolar.fecha).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</span>
+            )}
           </div>
-
-          <button
-            onClick={onLogout}
-            className="p-2 rounded-xl bg-[#161E31] hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition-colors shrink-0"
-            title="Cerrar Sesión"
-          >
-            <LogOut className="w-4 h-4" />
+          <div className="num mt-1 text-lg">$&nbsp;{Math.round(dolar?.promedio || 0).toLocaleString('es-AR')}</div>
+        </div>
+        <div className="flex items-center gap-2.5 px-1">
+          <Avatar name={name} size={32} />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">{name}</div>
+            <div className="truncate text-xs text-mute">{currentUser?.role || 'Miembro'}</div>
+          </div>
+          <a href="#settings" onClick={() => setTab('settings')} className="btn btn-ghost btn-icon" aria-label="Configuración">
+            <SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden="true" />
+          </a>
+          <button type="button" onClick={onLogout} className="btn btn-ghost btn-icon" aria-label="Cerrar sesión">
+            <LogOut className="h-[18px] w-[18px]" aria-hidden="true" />
           </button>
         </div>
       </div>
     </aside>
+  );
+}
+
+// Phones and tablets: logo bar on top, tab bar at the bottom (respects the iPhone home indicator).
+export function MobileBars({ tab, setTab, currentUser, live, onSync }) {
+  const name = currentUser?.alias || currentUser?.name || 'Equipo';
+  return (
+    <>
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between border-b border-line bg-bg/95 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur">
+        <img src="./logo.png" alt="pushArg" width="50" height="28" className="h-7 w-[50px] object-contain" />
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={onSync} className="btn btn-ghost btn-icon" aria-label={live ? 'Conectado. Sincronizar' : 'Sin conexión. Reintentar'}>
+            <span className={`h-2.5 w-2.5 rounded-full ${live ? 'bg-ok' : 'bg-warn'}`} aria-hidden="true" />
+          </button>
+          <a href="#settings" onClick={() => setTab('settings')} aria-label="Configuración" className="grid h-10 w-10 place-items-center">
+            <Avatar name={name} size={30} />
+          </a>
+        </div>
+      </header>
+      <nav
+        aria-label="Principal"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-side/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+      >
+        {NAV.map(({ id, label, icon: Icon }) => (
+          <a
+            key={id}
+            href={`#${id}`}
+            onClick={() => setTab(id)}
+            aria-current={tab === id ? 'page' : undefined}
+            className={`flex h-14 flex-col items-center justify-center gap-1 text-[10px] font-medium ${tab === id ? 'text-accent-ink' : 'text-mute'}`}
+          >
+            <Icon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            {label}
+          </a>
+        ))}
+      </nav>
+    </>
   );
 }

@@ -3,8 +3,20 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+  }
   body {
-    @apply bg-[#0B0E17] text-slate-100;
+    @apply bg-bg text-ink;
+    touch-action: manipulation;
+  }
+  :focus-visible {
+    outline: 2px solid #A99DFF;
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 }
 
@@ -15,7 +27,7 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #0B0E17;
+  background: #0B0D12;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -24,7 +36,7 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #7C3AED;
+  background: #6550E6;
 }
 
 /* Glassmorphism effects */
@@ -43,7 +55,20 @@
 }
 
 .gradient-text {
-  background: linear-gradient(135deg, #A78BFA 0%, #F472B6 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: #B4A9FF;
+}
+
+/* Redesign primitives */
+@layer components {
+  .card { @apply bg-panel border border-line rounded-xl; }
+  .btn { @apply inline-flex items-center justify-center gap-2 h-10 px-3.5 rounded-lg border border-[#2A2F3C] bg-raise text-ink text-[13px] font-medium cursor-pointer transition-colors hover:bg-[#1E222C] hover:border-[#383E4D] disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-p { @apply bg-accent border-accent text-white hover:bg-accent-hover hover:border-accent-hover; }
+  .btn-icon { @apply w-10 px-0; }
+  .btn-ghost { @apply border-transparent bg-transparent text-mute hover:text-ink hover:bg-hover hover:border-transparent; }
+  .chip { @apply inline-flex items-center h-[22px] px-2 rounded-full text-xs font-medium whitespace-nowrap; }
+  .num { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  .field { @apply h-10 w-full rounded-lg border border-[#2A2F3C] bg-raise px-3 text-sm text-ink placeholder:text-mute focus:border-accent-hi focus:outline-none; }
+  .label { @apply block text-xs text-mute mb-1.5; }
+  .h-page { @apply text-2xl font-semibold tracking-tight text-balance; }
+  .h-card { @apply text-[15px] font-semibold; }
 }

@@ -1,0 +1,29 @@
+// Release notes shown in the "Novedades" window after an update.
+// Add a new entry AT THE TOP on every deploy that changes something visible; the newest version is CHANGELOG[0].
+// type: 'nuevo' | 'mejora' | 'arreglo'
+export const CHANGELOG = [
+  {
+    version: '1.1.0',
+    date: '2026-12-10',
+    title: 'Nuevo diseño y actualizaciones automáticas',
+    changes: [
+      { type: 'nuevo', area: 'General', text: 'La app se actualiza sola: cuando se publica una versión nueva, se aplica en la PC, el navegador y los celulares sin reinstalar nada.' },
+      { type: 'nuevo', area: 'General', text: 'Después de cada actualización aparece esta ventana con el detalle de lo que cambió.' },
+      { type: 'nuevo', area: 'Inicio', text: 'Pantalla de inicio con el resumen del equipo.' },
+      { type: 'nuevo', area: 'Tareas', text: 'Sección de tareas con responsable y estado.' },
+      { type: 'nuevo', area: 'Pagos', text: 'Sección de pagos y reparto.' },
+      { type: 'nuevo', area: 'Bóveda', text: 'Bóveda de accesos cifrada, que se bloquea sola tras 5 minutos sin uso.' },
+      { type: 'mejora', area: 'Proyectos', text: 'Vista de proyectos rediseñada.' },
+      { type: 'mejora', area: 'Celulares', text: 'Se puede instalar en Android e iPhone desde el navegador y abre sin conexión.' },
+    ],
+  },
+];
+
+export const CURRENT_VERSION = CHANGELOG[0].version;
+
+// Releases the user has not seen yet: everything above the last seen version (only the latest if unknown).
+export function unseenReleases(seen, log = CHANGELOG) {
+  if (seen === log[0].version) return [];
+  const idx = log.findIndex((r) => r.version === seen);
+  return idx === -1 ? [log[0]] : log.slice(0, idx);
+}

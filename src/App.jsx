@@ -1,23 +1,23 @@
-import React, { useState, useEffect } from 'react';
-import Sidebar from './components/Sidebar';
-import Header from './components/Header';
-import KpiCards from './components/KpiCards';
-import ChartsSection from './components/ChartsSection';
-import ProjectsGrid from './components/ProjectsGrid';
-import TransactionTable from './components/TransactionTable';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import Sidebar, { MobileBars, NAV } from './components/Sidebar';
+import HomeView from './components/HomeView';
+import ProjectsView from './components/ProjectsView';
+import TasksView from './components/TasksView';
+import PaymentsView from './components/PaymentsView';
+import ClientsView from './components/ClientsView';
+import VaultView from './components/VaultView';
 import TransactionModal from './components/TransactionModal';
 import ProjectModal from './components/ProjectModal';
-import ProjectDetailModal from './components/ProjectDetailModal';
 import PaymentModal from './components/PaymentModal';
 import LoginScreen from './components/LoginScreen';
 import UserSettings from './components/UserSettings';
-import ClientsView from './components/ClientsView';
+import UpdateManager from './components/UpdateManager';
+import { Dialog, Field } from './components/ui';
 
-import { INITIAL_PROJECTS, INITIAL_TRANSACTIONS } from './mockData';
-import { 
-  fetchProjects, 
-  fetchTransactions, 
-  createProject, 
+import {
+  fetchProjects,
+  fetchTransactions,
+  createProject,
   updateProject,
   deleteProject,
   createTransaction,
@@ -25,8 +25,22 @@ import {
   deleteTransaction,
   fetchDolar,
   registerPayment,
-  wakeBackend
+  wakeBackend,
+  fetchMe,
+  tasksApi,
+  clientsApi,
+  vaultApi,
+  fetchTeam,
 } from './services/api';
+import { useSyncedList } from './lib/useSyncedList';
+import { projectColor } from './lib/format';
+
+const TABS = new Set([...NAV.map((n) => n.id), 'settings']);
+const VAULT_IDLE_MS = 5 * 60 * 1000;
+const tabFromHash = () => {
+  const h = window.location.hash.slice(1);
+  return TABS.has(h) ? h : 'home';
+};
 
 export default function App() {
   // Authentication State
@@ -35,15 +49,42 @@ export default function App() {
     return saved ? JSON.parse(saved) : null;
   });
 
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [currency, setCurrency] = useState(currentUser?.defaultCurrency || 'ARS');
-  const [searchTerm, setSearchTerm] = useState('');
+  // The open screen lives in the URL hash so back/forward and reloads keep it.
+  const [tab, setTabState] = useState(tabFromHash);
+  useEffect(() => {
+    const onHash = () => setTabState(tabFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const setTab = useCallback((id) => {
+    if (window.location.hash !== `#${id}`) window.location.hash = id;
+    setTabState(id);
+    window.scrollTo(0, 0);
+  }, []);
 
   // State arrays for live/mock data
-  const [projects, setProjects] = useState(INITIAL_PROJECTS);
-  const [transactions, setTransactions] = useState(INITIAL_TRANSACTIONS);
-  const [isLoading, setIsLoading] = useState(false);
+  const [projectsRaw, setProjects] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [loginNotice, setLoginNotice] = useState('');
   const [isLiveConnected, setIsLiveConnected] = useState(false);
+  const tasks = useSyncedList('pusharg_tasks', tasksApi);
+  const clients = useSyncedList('pusharg_clients', clientsApi);
+  const vault = useSyncedList('pusharg_vault_items', vaultApi);
+  const [serverTeam, setServerTeam] = useState([]);
+
+  // Vault key lives only in memory and locks itself after 5 minutes without activity.
+  const [vaultKey, setVaultKeyState] = useState(null);
+  const [lockAt, setLockAt] = useState(0);
+  const touchVault = useCallback(() => setLockAt(Date.now() + VAULT_IDLE_MS), []);
+  const setVaultKey = useCallback((key) => {
+    setVaultKeyState(key);
+    setLockAt(Date.now() + VAULT_IDLE_MS);
+  }, []);
+  useEffect(() => {
+    if (!vaultKey) return undefined;
+    const id = setInterval(() => Date.now() > lockAt && setVaultKeyState(null), 5000);
+    return () => clearInterval(id);
+  }, [vaultKey, lockAt]);
 
   // Live "dólar blue" rate (real-time from backend). Fallback while loading.
   const [dolar, setDolar] = useState({ promedio: 1280, venta: 1280, compra: 1280, fecha: null });
@@ -53,8 +94,21 @@ export default function App() {
   const [isNewTxOpen, setIsNewTxOpen] = useState(false);
   const [isNewProjectOpen, setIsNewProjectOpen] = useState(false);
   const [editingProject, setEditingProject] = useState(null);
-  const [selectedProject, setSelectedProject] = useState(null);
+  const [selectedProjectId, setSelectedProjectId] = useState(null);
   const [payingProject, setPayingProject] = useState(null);
+  const [pickPayOpen, setPickPayOpen] = useState(false);
+
+  const projects = useMemo(() => projectsRaw.map((p) => ({ ...p, color: projectColor(p) })), [projectsRaw]);
+  const me = currentUser?.alias || currentUser?.name || 'Equipo';
+  const team = useMemo(() => {
+    const names = [
+      me,
+      ...serverTeam.map((u) => u.alias || u.name),
+      ...projects.flatMap((p) => (p.contributions || []).map((c) => c.member)),
+      ...tasks.items.map((t) => t.assignee),
+    ];
+    return [...new Set(names.filter(Boolean).map((n) => n.trim()))];
+  }, [me, serverTeam, projects, tasks.items]);
 
   // Wake the (sleeping) Render backend as soon as the app loads.
   useEffect(() => {
@@ -64,7 +118,11 @@ export default function App() {
   // Fetch real-time data from Render API on mount if logged in
   useEffect(() => {
     if (currentUser) {
+      fetchMe().catch(() => {}); // a 401 here logs out through the event above
       loadLiveBackendData();
+      fetchTeam()
+        .then((list) => Array.isArray(list) && setServerTeam(list))
+        .catch(() => {});
     }
   }, [currentUser]);
 
@@ -81,46 +139,57 @@ export default function App() {
     };
     load();
     const id = setInterval(load, 5 * 60 * 1000);
-    return () => { active = false; clearInterval(id); };
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
   }, []);
 
   const loadLiveBackendData = async () => {
     try {
-      setIsLoading(true);
-      const [projData, txData] = await Promise.all([
-        fetchProjects(),
-        fetchTransactions()
-      ]);
+      const [projData, txData] = await Promise.all([fetchProjects(), fetchTransactions()]);
 
       if (Array.isArray(projData)) {
-        const normalizedProjs = projData.map(p => ({ ...p, id: p._id || p.id }));
-        setProjects(normalizedProjs);
+        setProjects(projData.map((p) => ({ ...p, id: p._id || p.id })));
       }
-
       if (Array.isArray(txData)) {
-        const normalizedTxs = txData.map(t => ({ ...t, id: t._id || t.id }));
-        setTransactions(normalizedTxs);
+        setTransactions(txData.map((t) => ({ ...t, id: t._id || t.id })));
       }
-
       setIsLiveConnected(true);
     } catch (err) {
-      console.warn('⚠️ Render API connection notice:', err.message);
+      console.warn('Render API connection notice:', err.message);
       setIsLiveConnected(false);
-    } finally {
-      setIsLoading(false);
     }
   };
 
-  const handleLoginSuccess = (userData) => {
-    setCurrentUser(userData);
-    localStorage.setItem('pusharg_user', JSON.stringify(userData));
-    if (userData.defaultCurrency) setCurrency(userData.defaultCurrency);
+  const syncAll = () => {
+    loadLiveBackendData();
+    tasks.reload();
+    clients.reload();
+    vault.reload();
   };
 
-  const handleLogout = () => {
-    setCurrentUser(null);
-    localStorage.removeItem('pusharg_user');
+  const handleLoginSuccess = (userData) => {
+    setLoginNotice('');
+    setCurrentUser(userData);
+    localStorage.setItem('pusharg_user', JSON.stringify(userData));
   };
+
+  const handleLogout = useCallback((notice = '') => {
+    setVaultKeyState(null);
+    setCurrentUser(null);
+    setProjects([]);
+    setTransactions([]);
+    setLoginNotice(notice);
+    localStorage.removeItem('pusharg_user');
+  }, []);
+
+  // Any 401 from the API (expired or revoked token) sends the user back to the login.
+  useEffect(() => {
+    const onUnauthorized = () => handleLogout('Tu sesión venció. Volvé a iniciar sesión.');
+    window.addEventListener('pusharg:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('pusharg:unauthorized', onUnauthorized);
+  }, [handleLogout]);
 
   // Handlers for Project Operations
   const handleAddProject = async (newProj) => {
@@ -139,10 +208,7 @@ export default function App() {
   };
 
   const handleUpdateProject = async (projId, updatedData) => {
-    setProjects(prev => prev.map(p => ((p.id === projId || p._id === projId) ? { ...p, ...updatedData } : p)));
-    if (selectedProject && (selectedProject.id === projId || selectedProject._id === projId)) {
-      setSelectedProject(prev => ({ ...prev, ...updatedData }));
-    }
+    setProjects((prev) => prev.map((p) => (p.id === projId || p._id === projId ? { ...p, ...updatedData } : p)));
 
     if (projId && !String(projId).startsWith('proj-')) {
       try {
@@ -155,7 +221,8 @@ export default function App() {
   };
 
   const handleDeleteProject = async (projId) => {
-    setProjects(projects.filter(p => p.id !== projId));
+    setProjects((prev) => prev.filter((p) => p.id !== projId));
+    setSelectedProjectId(null);
     try {
       await deleteProject(projId);
       loadLiveBackendData();
@@ -172,16 +239,9 @@ export default function App() {
     const amtARS = paymentData.amountARS || 0;
     const amtUSD = paymentData.amountUSD || 0;
 
-    setProjects(prevProjs => prevProjs.map(p => {
-      if ((p._id || p.id) === projId) {
-        return {
-          ...p,
-          paidARS: (p.paidARS || 0) + amtARS,
-          paidUSD: (p.paidUSD || 0) + amtUSD
-        };
-      }
-      return p;
-    }));
+    setProjects((prevProjs) =>
+      prevProjs.map((p) => ((p._id || p.id) === projId ? { ...p, paidARS: (p.paidARS || 0) + amtARS, paidUSD: (p.paidUSD || 0) + amtUSD } : p))
+    );
 
     // Add Income Transaction to local list
     const newPaymentTx = {
@@ -197,16 +257,12 @@ export default function App() {
       status: 'Cobrado',
       date: paymentData.date || new Date().toISOString().slice(0, 10),
     };
-    setTransactions(prevTxs => [newPaymentTx, ...prevTxs]);
+    setTransactions((prevTxs) => [newPaymentTx, ...prevTxs]);
 
     // Send to live backend if synced project
     if (projId && !String(projId).startsWith('proj-')) {
       try {
-        const result = await registerPayment(projId, paymentData);
-        if (result?.project) {
-          const updated = { ...result.project, id: result.project._id || result.project.id };
-          setSelectedProject(prev => (prev && (prev._id || prev.id) === projId ? updated : prev));
-        }
+        await registerPayment(projId, paymentData);
         await loadLiveBackendData();
       } catch (err) {
         console.warn('Backend payment sync notice:', err.message);
@@ -216,7 +272,7 @@ export default function App() {
 
   // Handlers for Transaction Operations
   const handleAddTransaction = async (newTx) => {
-    setTransactions([newTx, ...transactions]);
+    setTransactions((prev) => [newTx, ...prev]);
     try {
       await createTransaction(newTx);
       loadLiveBackendData();
@@ -226,17 +282,10 @@ export default function App() {
   };
 
   const handleMarkPaid = async (txId) => {
-    setTransactions(transactions.map(t => {
-      if (t.id === txId) {
-        const updatedStatus = t.type === 'Ingreso' ? 'Cobrado' : 'Pagado';
-        return { ...t, status: updatedStatus };
-      }
-      return t;
-    }));
-
+    const tx = transactions.find((t) => t.id === txId);
+    const targetStatus = tx?.type === 'Ingreso' ? 'Cobrado' : 'Pagado';
+    setTransactions((prev) => prev.map((t) => (t.id === txId ? { ...t, status: targetStatus } : t)));
     try {
-      const tx = transactions.find(t => t.id === txId);
-      const targetStatus = tx?.type === 'Ingreso' ? 'Cobrado' : 'Pagado';
       await updateTransactionStatus(txId, targetStatus);
       loadLiveBackendData();
     } catch (err) {
@@ -245,7 +294,7 @@ export default function App() {
   };
 
   const handleDeleteTransaction = async (txId) => {
-    setTransactions(transactions.filter(t => t.id !== txId));
+    setTransactions((prev) => prev.filter((t) => t.id !== txId));
     try {
       await deleteTransaction(txId);
       loadLiveBackendData();
@@ -254,140 +303,113 @@ export default function App() {
     }
   };
 
+  const openProject = (id) => {
+    setSelectedProjectId(id);
+    setTab('projects');
+  };
+  const pay = (project) => (project ? setPayingProject(project) : setPickPayOpen(true));
+
   // If not logged in, render LoginScreen
   if (!currentUser) {
-    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+    return (
+      <>
+        <LoginScreen onLoginSuccess={handleLoginSuccess} notice={loginNotice} />
+        <UpdateManager />
+      </>
+    );
   }
 
+  const openTasks = tasks.items.filter((t) => t.status !== 'done' && t.assignee === me).length;
+
   return (
-    <div className="flex min-h-screen bg-[#0B0E17] text-slate-100 font-sans selection:bg-brand-purple selection:text-white">
-      {/* Sidebar */}
+    <div className="min-h-screen bg-bg text-ink lg:flex">
+      <UpdateManager />
       <Sidebar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        onOpenNewTx={() => setIsNewTxOpen(true)}
-        onOpenNewProject={() => setIsNewProjectOpen(true)}
-        currentUser={currentUser}
-        onLogout={handleLogout}
-        dolar={dolar}
-      />
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Header */}
-        <Header
-          currency={currency}
-          setCurrency={setCurrency}
-          searchTerm={searchTerm}
-          setSearchTerm={setSearchTerm}
-          activeTab={activeTab}
-        />
-
-        {/* Live API Status Banner */}
-        <div className="px-8 pt-4">
-          <div className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center justify-between border ${
-            isLiveConnected 
-              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
-              : 'bg-brand-purple/10 text-brand-purple border-brand-purple/20'
-          }`}>
-            <span className="flex items-center gap-2">
-              <span className={`w-2 h-2 rounded-full ${isLiveConnected ? 'bg-emerald-400 animate-pulse' : 'bg-brand-purple'}`}></span>
-              <span>{isLiveConnected ? '⚡ Conectado en Vivo a Render API & MongoDB' : '💻 Modo Offline / Reconectando API Render...'}</span>
-            </span>
-            <button
-              onClick={loadLiveBackendData}
-              className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold transition-all text-[11px]"
-            >
-              🔄 Sincronizar
-            </button>
-          </div>
-        </div>
-
-        {/* Dynamic View Body */}
-        <main className="p-8 space-y-8 flex-1 overflow-y-auto max-w-7xl w-full mx-auto">
-          {/* Dashboard View */}
-          {activeTab === 'dashboard' && (
-            <div className="space-y-8 animate-fade-in">
-              <KpiCards transactions={transactions} projects={projects} currency={currency} />
-              <ChartsSection transactions={transactions} projects={projects} currency={currency} />
-              <div className="space-y-4">
-                <h3 className="text-lg font-extrabold text-white">Proyectos Activos Destacados</h3>
-                <ProjectsGrid
-                  projects={projects.slice(0, 3)}
-                  currency={currency}
-                  onSelectProject={setSelectedProject}
-                  onOpenNewProject={() => setIsNewProjectOpen(true)}
-                  onEditProject={(proj) => setEditingProject(proj)}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Projects Tab */}
-          {activeTab === 'projects' && (
-            <div className="space-y-6 animate-fade-in">
-              <ProjectsGrid
-                projects={projects}
-                currency={currency}
-                onSelectProject={setSelectedProject}
-                onOpenNewProject={() => setIsNewProjectOpen(true)}
-                onEditProject={(proj) => setEditingProject(proj)}
-              />
-            </div>
-          )}
-
-          {/* Clients Tab */}
-          {activeTab === 'clients' && (
-            <ClientsView
-              projects={projects}
-              transactions={transactions}
-              currency={currency}
-            />
-          )}
-
-          {/* Transactions Tab */}
-          {activeTab === 'transactions' && (
-            <div className="space-y-6 animate-fade-in">
-              <TransactionTable
-                transactions={transactions}
-                projects={projects}
-                currency={currency}
-                onMarkPaid={handleMarkPaid}
-                onDeleteTx={handleDeleteTransaction}
-                onOpenNewTx={() => setIsNewTxOpen(true)}
-              />
-            </div>
-          )}
-
-          {/* Analytics Tab */}
-          {activeTab === 'analytics' && (
-            <div className="space-y-8 animate-fade-in">
-              <KpiCards transactions={transactions} projects={projects} currency={currency} />
-              <ChartsSection transactions={transactions} projects={projects} currency={currency} />
-            </div>
-          )}
-
-          {/* User Settings Tab */}
-          {activeTab === 'settings' && (
-            <UserSettings
-              currentUser={currentUser}
-              setCurrentUser={(updated) => {
-                setCurrentUser(updated);
-                localStorage.setItem('pusharg_user', JSON.stringify(updated));
-              }}
-            />
-          )}
-        </main>
-      </div>
-
-      {/* Modals */}
-      <TransactionModal
-        isOpen={isNewTxOpen}
-        onClose={() => setIsNewTxOpen(false)}
+        tab={tab}
+        setTab={setTab}
+        counts={{ tasks: openTasks, projects: projects.filter((p) => p.status !== 'Completado').length }}
         projects={projects}
-        onAddTransaction={handleAddTransaction}
-        rate={dolarRate}
+        onOpenProject={openProject}
+        currentUser={currentUser}
+        onLogout={() => handleLogout()}
+        dolar={dolar}
+        live={isLiveConnected}
+        onSync={syncAll}
       />
+      <MobileBars tab={tab} setTab={setTab} currentUser={currentUser} live={isLiveConnected} onSync={syncAll} />
+
+      <main className="mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-8 lg:pb-12 lg:pt-7">
+        {tab === 'home' && (
+          <HomeView
+            projects={projects}
+            transactions={transactions}
+            tasks={tasks.items}
+            me={me}
+            onToggleTask={(t) => tasks.update(t.id, { status: 'done' })}
+            setTab={setTab}
+            onOpenProject={openProject}
+            onNewPayment={() => pay(null)}
+          />
+        )}
+        {tab === 'projects' && (
+          <ProjectsView
+            projects={projects}
+            transactions={transactions}
+            tasks={tasks.items}
+            vaultCount={(pid) => vault.items.filter((v) => v.projectId === pid).length}
+            selectedId={selectedProjectId}
+            onSelect={setSelectedProjectId}
+            onNew={() => setIsNewProjectOpen(true)}
+            onEdit={setEditingProject}
+            onDelete={handleDeleteProject}
+            onPay={pay}
+            setTab={setTab}
+          />
+        )}
+        {tab === 'tasks' && (
+          <TasksView tasks={tasks.items} projects={projects} team={team} onAdd={tasks.add} onUpdate={tasks.update} onRemove={tasks.remove} />
+        )}
+        {tab === 'payments' && (
+          <PaymentsView
+            projects={projects}
+            transactions={transactions}
+            team={team}
+            rate={dolarRate}
+            onPay={pay}
+            onNewExpense={() => setIsNewTxOpen(true)}
+            onAddTransaction={handleAddTransaction}
+            onMarkPaid={handleMarkPaid}
+            onDeleteTransaction={handleDeleteTransaction}
+          />
+        )}
+        {tab === 'clients' && (
+          <ClientsView
+            clients={clients.items}
+            projects={projects}
+            onAdd={clients.add}
+            onUpdate={clients.update}
+            onRemove={clients.remove}
+            onOpenProject={openProject}
+          />
+        )}
+        {tab === 'vault' && (
+          <VaultView store={vault} projects={projects} me={me} vaultKey={vaultKey} setVaultKey={setVaultKey} lockAt={lockAt} touch={touchVault} />
+        )}
+        {tab === 'settings' && (
+          <UserSettings
+            currentUser={currentUser}
+            setCurrentUser={(updated) => {
+              setCurrentUser(updated);
+              localStorage.setItem('pusharg_user', JSON.stringify(updated));
+            }}
+          />
+        )}
+      </main>
+
+      {/* Mounted only while open: TransactionModal declares its hooks after an early return. */}
+      {isNewTxOpen && (
+        <TransactionModal isOpen onClose={() => setIsNewTxOpen(false)} projects={projects} onAddTransaction={handleAddTransaction} rate={dolarRate} />
+      )}
 
       <ProjectModal
         isOpen={isNewProjectOpen || !!editingProject}
@@ -401,18 +423,6 @@ export default function App() {
         rate={dolarRate}
       />
 
-      <ProjectDetailModal
-        project={selectedProject}
-        isOpen={!!selectedProject}
-        onClose={() => setSelectedProject(null)}
-        onDeleteProject={handleDeleteProject}
-        onEditProject={(proj) => setEditingProject(proj)}
-        onRegisterPayment={(proj) => setPayingProject(proj)}
-        transactions={transactions}
-        currency={currency}
-        rate={dolarRate}
-      />
-
       <PaymentModal
         isOpen={!!payingProject}
         project={payingProject}
@@ -420,6 +430,38 @@ export default function App() {
         onSubmit={handleRegisterPayment}
         fallbackRate={dolarRate}
       />
+
+      <Dialog open={pickPayOpen} onClose={() => setPickPayOpen(false)} title="Registrar cobro">
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const p = projects.find((x) => x.id === e.currentTarget.project.value);
+            setPickPayOpen(false);
+            if (p) setPayingProject(p);
+          }}
+        >
+          <Field label="¿De qué proyecto es el cobro?">
+            <select name="project" className="field" required>
+              {projects
+                .filter((p) => p.status !== 'Completado')
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · {p.client}
+                  </option>
+                ))}
+            </select>
+          </Field>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn" onClick={() => setPickPayOpen(false)}>
+              Cancelar
+            </button>
+            <button type="submit" className="btn btn-p">
+              Continuar
+            </button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }
