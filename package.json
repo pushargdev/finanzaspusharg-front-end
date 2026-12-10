@@ -2,7 +2,7 @@
   "name": "finanzaspusharg-front-end",
   "private": true,
   "version": "1.1.0",
-  "appUrl": "",
+  "appUrl": "https://finanzaspusharg-front-end.onrender.com",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
