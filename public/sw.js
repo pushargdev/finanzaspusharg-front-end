@@ -1,6 +1,6 @@
 // Minimal service worker: makes the app installable and opens it offline.
 // Only same-origin GETs are cached; API calls (another origin) always go to the network.
-const CACHE = 'pusharg-v1';
+const CACHE = 'pusharg-v2';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './logo.png'])));
@@ -24,7 +24,9 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => {
-          caches.open(CACHE).then((c) => c.put('./index.html', res.clone()));
+          // Clone now: by the time caches.open resolves the page has already read the body.
+          const copy = res.clone();
+          if (res.ok) caches.open(CACHE).then((c) => c.put('./index.html', copy));
           return res;
         })
         .catch(() => caches.match('./index.html'))
@@ -38,7 +40,10 @@ self.addEventListener('fetch', (e) => {
       (hit) =>
         hit ||
         fetch(req).then((res) => {
-          if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(req, copy));
+          }
           return res;
         })
     )
