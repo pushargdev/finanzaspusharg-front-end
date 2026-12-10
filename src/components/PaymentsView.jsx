@@ -152,12 +152,37 @@ export default function PaymentsView({ projects, transactions, team, rate, onPay
     ['out', 'Gastos'],
   ];
 
+
+  // Row actions, shared by the phone list and the table.
+  const actions = (r) =>
+    r.project ? (
+      <button type="button" className="btn h-8 text-xs" onClick={() => onPay(r.project)}>
+        Registrar
+      </button>
+    ) : (
+      <>
+        {r.status === 'Pendiente' && (
+          <button type="button" className="btn h-8 text-xs" onClick={() => onMarkPaid(r.id)}>
+            Marcar {r.type === 'Ingreso' ? 'cobrado' : 'pagado'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon h-8 w-8"
+          aria-label={`Eliminar ${r.title}`}
+          onClick={() => window.confirm(`¿Eliminar "${r.title}"? No se puede deshacer.`) && onDeleteTransaction(r.id)}
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </>
+    );
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:justify-start">
           <h1 className="h-page">Pagos</h1>
-          <div className="flex items-center rounded-lg border border-[#2A2F3C]">
+          <div className="flex items-center rounded-lg border border-line3">
             <button type="button" className="btn btn-ghost h-9 w-9 px-0" aria-label="Mes anterior" onClick={() => setMonth(shiftMonth(month, -1))}>
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -167,7 +192,7 @@ export default function PaymentsView({ projects, transactions, team, rate, onPay
             </button>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           <button type="button" className="btn" onClick={() => downloadCSV(rows, `pusharg-${tab}-${month}.csv`)}>
             <Download className="h-4 w-4" aria-hidden="true" />
             Exportar CSV
@@ -175,7 +200,7 @@ export default function PaymentsView({ projects, transactions, team, rate, onPay
           <button type="button" className="btn" onClick={onNewExpense}>
             Registrar gasto
           </button>
-          <button type="button" className="btn btn-p" onClick={() => onPay(null)}>
+          <button type="button" className="btn btn-p col-span-2 sm:order-none" onClick={() => onPay(null)}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Registrar cobro
           </button>
@@ -185,30 +210,30 @@ export default function PaymentsView({ projects, transactions, team, rate, onPay
       <section aria-label="Resumen del mes" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <div className="card p-4 sm:px-[18px]">
           <div className="text-[13px] text-mute">Cobrado en el mes</div>
-          <div className="num mt-1.5 text-xl sm:text-[22px]">{ars(sum(incomes.filter((t) => t.status === 'Cobrado')))}</div>
+          <div className="kpi mt-1.5">{ars(sum(incomes.filter((t) => t.status === 'Cobrado')))}</div>
           <div className="mt-1 text-xs text-ok">{incomes.filter((t) => t.status === 'Cobrado').length} cobros</div>
         </div>
         <div className="card p-4 sm:px-[18px]">
           <div className="text-[13px] text-mute">Pendiente</div>
-          <div className="num mt-1.5 text-xl sm:text-[22px]">{ars(upcomingAmount)}</div>
+          <div className="kpi mt-1.5">{ars(upcomingAmount)}</div>
           <div className="mt-1 text-xs text-mute">{milestones.length - overdue.length} hitos programados</div>
         </div>
         <div className="card p-4 sm:px-[18px]">
           <div className="text-[13px] text-mute">Vencido</div>
-          <div className={`num mt-1.5 text-xl sm:text-[22px] ${overdue.length ? 'text-bad' : ''}`}>{ars(sum(overdue))}</div>
+          <div className={`kpi mt-1.5 ${overdue.length ? 'text-bad' : ''}`}>{ars(sum(overdue))}</div>
           <div className="mt-1 truncate text-xs text-mute">{overdue.length ? overdue.map((m) => m.project.name).join(', ') : 'Nada vencido'}</div>
         </div>
         <div className="card p-4 sm:px-[18px]">
           <div className="text-[13px] text-mute">Repartido al equipo</div>
-          <div className="num mt-1.5 text-xl sm:text-[22px]">{ars(sum(reparto.filter((t) => t.status === 'Pagado')))}</div>
+          <div className="kpi mt-1.5">{ars(sum(reparto.filter((t) => t.status === 'Pagado')))}</div>
           <div className="mt-1 text-xs text-mute">{reparto.filter((t) => t.status === 'Pendiente').length} pagos pendientes</div>
         </div>
       </section>
 
       <div className="flex flex-wrap items-start gap-4">
-        <section className="card min-w-0 flex-[3_1_520px]">
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3 pl-4">
-            <div role="tablist" aria-label="Tipo de movimiento" className="flex gap-1 rounded-[9px] border border-line2 bg-[#0F1117] p-[3px]">
+        <section className="card min-w-0 flex-[3_1_520px] overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3 sm:pl-4">
+            <div role="tablist" aria-label="Tipo de movimiento" className="flex w-full gap-1 rounded-[9px] border border-line2 bg-sunk p-[3px] sm:w-auto">
               {tabs.map(([id, label]) => (
                 <button
                   key={id}
@@ -216,7 +241,7 @@ export default function PaymentsView({ projects, transactions, team, rate, onPay
                   role="tab"
                   aria-selected={tab === id}
                   onClick={() => setTab(id)}
-                  className={`h-9 rounded-[7px] px-3 text-[13px] font-medium ${tab === id ? 'bg-[#1E222C] text-white' : 'text-mute hover:text-ink'}`}
+                  className={`h-9 flex-1 whitespace-nowrap rounded-[7px] px-3 text-[13px] font-medium sm:flex-none ${tab === id ? 'bg-press text-ink' : 'text-mute hover:text-ink'}`}
                 >
                   {label}
                 </button>
@@ -227,8 +252,31 @@ export default function PaymentsView({ projects, transactions, team, rate, onPay
           {rows.length === 0 ? (
             <Empty>Sin movimientos en {monthLabel(month)}.</Empty>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] border-collapse text-[13px]">
+            <>
+            <ul className="md:hidden">
+              {rows.map((r) => (
+                <li key={r.id} className="flex flex-col gap-2 border-t border-line2 px-4 py-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-medium">{r.title}</div>
+                      <div className="truncate text-xs text-mute">
+                        <span className="num">{shortDate(r.date)}</span> · {r.who}
+                      </div>
+                    </div>
+                    <div className="num shrink-0 text-right text-[13px]">
+                      {ars(r.amountARS)}
+                      {r.amountUSD ? <div className="text-xs text-mute">{usd(r.amountUSD)}</div> : null}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <Chip tone={STATUS_TONE[r.status]}>{r.status}</Chip>
+                    <div className="flex items-center gap-1">{actions(r)}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[640px] border-collapse text-[13px]">
                 <thead>
                   <tr className="text-left text-xs text-mute">
                     <th className="px-4 py-2.5 font-medium">Fecha</th>
@@ -255,33 +303,14 @@ export default function PaymentsView({ projects, transactions, team, rate, onPay
                         <Chip tone={STATUS_TONE[r.status]}>{r.status}</Chip>
                       </td>
                       <td className="whitespace-nowrap px-2 py-2 text-right">
-                        {r.project ? (
-                          <button type="button" className="btn h-8 text-xs" onClick={() => onPay(r.project)}>
-                            Registrar
-                          </button>
-                        ) : (
-                          <>
-                            {r.status === 'Pendiente' && (
-                              <button type="button" className="btn h-8 text-xs" onClick={() => onMarkPaid(r.id)}>
-                                Marcar {r.type === 'Ingreso' ? 'cobrado' : 'pagado'}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="btn btn-ghost h-8 w-8 px-0"
-                              aria-label={`Eliminar ${r.title}`}
-                              onClick={() => window.confirm(`¿Eliminar "${r.title}"? No se puede deshacer.`) && onDeleteTransaction(r.id)}
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          </>
-                        )}
+                        {actions(r)}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </section>
 

@@ -7,7 +7,7 @@ const TONES = {
   warn: 'bg-warn-bg text-warn',
   bad: 'bg-bad-bg text-bad',
   info: 'bg-accent-bg text-accent-ink',
-  neu: 'bg-line2 text-[#A3A9BA]',
+  neu: 'bg-line2 text-dim',
 };
 
 export const STATUS_TONE = {
@@ -43,7 +43,7 @@ export function Avatar({ name, size = 28, ring = false, className = '' }) {
 export function Progress({ value, className = '' }) {
   return (
     <div
-      className={`h-1.5 rounded-full bg-[#1F2330] overflow-hidden ${className}`}
+      className={`h-1.5 rounded-full bg-line overflow-hidden ${className}`}
       role="progressbar"
       aria-valuenow={value}
       aria-valuemin={0}

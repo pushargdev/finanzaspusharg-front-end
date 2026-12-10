@@ -154,7 +154,7 @@ export default function ClientsView({ clients, projects, onAdd, onUpdate, onRemo
               aria-pressed={sel?.name === c.name}
               onClick={() => setSelected(c.name)}
               className={`flex w-full items-center gap-3 rounded-[10px] border p-3 text-left transition-colors ${
-                sel?.name === c.name ? 'border-[#3B3375] bg-accent-bg' : 'border-transparent hover:bg-hover'
+                sel?.name === c.name ? 'border-accent/40 bg-accent-bg' : 'border-transparent hover:bg-hover'
               }`}
             >
               <Logo name={c.name} />
@@ -218,13 +218,13 @@ export default function ClientsView({ clients, projects, onAdd, onUpdate, onRemo
                     </div>
                     <div className="mt-0.5 flex flex-wrap gap-x-3 text-mute">
                       {k.email && (
-                        <a href={`mailto:${k.email}`} className="inline-flex items-center gap-1 break-all text-accent-ink hover:text-[#D6CFFF]">
+                        <a href={`mailto:${k.email}`} className="inline-flex items-center gap-1 break-all text-accent-ink hover:text-accent-strong">
                           <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                           {k.email}
                         </a>
                       )}
                       {k.phone && (
-                        <a href={`tel:${k.phone.replace(/\s/g, '')}`} className="num inline-flex items-center gap-1 text-accent-ink hover:text-[#D6CFFF]">
+                        <a href={`tel:${k.phone.replace(/\s/g, '')}`} className="num inline-flex items-center gap-1 text-accent-ink hover:text-accent-strong">
                           <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                           {k.phone}
                         </a>
@@ -251,7 +251,7 @@ export default function ClientsView({ clients, projects, onAdd, onUpdate, onRemo
                 </button>
               ))}
               {sel.notes && (
-                <div className="mt-1.5 rounded-[10px] bg-[#0F1117] px-3.5 py-3 text-[13px] leading-relaxed text-soft">
+                <div className="mt-1.5 rounded-[10px] bg-sunk px-3.5 py-3 text-[13px] leading-relaxed text-soft">
                   <span className="mb-0.5 block text-xs text-mute">Nota interna</span>
                   {sel.notes}
                 </div>

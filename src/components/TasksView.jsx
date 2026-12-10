@@ -115,10 +115,10 @@ export default function TasksView({ tasks, projects, team, onAdd, onUpdate, onRe
             {open.length} abiertas · {urgent} para hoy o vencidas
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <label className="flex items-center gap-2 text-[13px] text-mute">
-            Proyecto
-            <select className="field w-auto" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <label className="flex min-w-0 flex-1 items-center gap-2 text-[13px] text-mute sm:flex-none">
+            <span className="hidden sm:inline">Proyecto</span>
+            <select className="field min-w-0 flex-1 sm:w-auto sm:max-w-[260px]" aria-label="Filtrar por proyecto" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
               <option value="all">Todos los proyectos</option>
               <option value="">Interno</option>
               {projects.map((p) => (
@@ -135,14 +135,14 @@ export default function TasksView({ tasks, projects, team, onAdd, onUpdate, onRe
         </div>
       </header>
 
-      <div role="group" aria-label="Filtrar por persona" className="flex flex-wrap gap-2">
+      <div role="group" aria-label="Filtrar por persona" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
         {people.map((p) => (
           <button
             key={p}
             type="button"
             aria-pressed={who === p}
             onClick={() => setWho(p)}
-            className={`btn h-9 rounded-full pl-1.5 pr-3 ${who === p ? 'border-accent bg-accent-bg text-white hover:bg-accent-bg' : 'text-[#A3A9BA]'}`}
+            className={`btn h-9 shrink-0 rounded-full pl-1.5 pr-3 ${who === p ? 'border-accent bg-accent-bg text-ink hover:bg-accent-bg' : 'text-dim'}`}
           >
             {p === 'all' ? (
               <span className="grid h-6 w-6 place-items-center rounded-full bg-line2 text-[10px] text-soft">∗</span>
@@ -155,7 +155,8 @@ export default function TasksView({ tasks, projects, team, onAdd, onUpdate, onRe
         ))}
       </div>
 
-      <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Phones: swipe between columns. Tablets: 2 columns. Desktop: 4. */}
+      <div className="-mx-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-4">
         {COLUMNS.map(([status, dot]) => {
           const list = shown.filter((t) => t.status === status);
           return (
@@ -167,7 +168,7 @@ export default function TasksView({ tasks, projects, team, onAdd, onUpdate, onRe
                 if (dragId) onUpdate(dragId, { status });
                 setDragId(null);
               }}
-              className="flex min-h-40 flex-col gap-2 rounded-xl border border-line2 bg-[#0F1117] p-2.5"
+              className="flex min-h-40 w-[86%] max-w-[340px] shrink-0 snap-start flex-col gap-2 rounded-xl border border-line2 bg-sunk p-2.5 sm:w-auto sm:max-w-none"
             >
               <div className="flex items-center gap-2 px-1 pb-1.5 pt-1">
                 <span className="h-2 w-2 rounded-full" style={{ background: dot }} aria-hidden="true" />
@@ -175,7 +176,7 @@ export default function TasksView({ tasks, projects, team, onAdd, onUpdate, onRe
                 <span className="text-xs text-mute">{list.length}</span>
                 <button
                   type="button"
-                  className="btn btn-ghost ml-auto h-8 w-8 px-0"
+                  className="btn btn-ghost btn-icon ml-auto h-8 w-8"
                   aria-label={`Agregar tarea en ${STATUS_LABEL[status]}`}
                   onClick={() => setEditing({ status, assignee: who === 'all' ? '' : who })}
                 >
@@ -192,7 +193,7 @@ export default function TasksView({ tasks, projects, team, onAdd, onUpdate, onRe
                     draggable
                     onDragStart={() => setDragId(t.id)}
                     onClick={() => setEditing(t)}
-                    className={`flex cursor-grab flex-col gap-2.5 rounded-[10px] border border-line bg-panel p-3 text-left transition-colors hover:border-[#383E4D] ${
+                    className={`flex cursor-grab flex-col gap-2.5 rounded-[10px] border border-line bg-panel p-3 text-left transition-colors hover:border-line4 ${
                       dragId === t.id ? 'opacity-50' : ''
                     }`}
                   >

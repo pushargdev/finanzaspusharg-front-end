@@ -21,9 +21,9 @@ function dueChip(date) {
 
 function Kpi({ label, value, children }) {
   return (
-    <div className="card flex flex-col gap-1.5 p-[18px]">
+    <div className="card flex min-w-0 flex-col gap-1.5 p-3.5 sm:p-[18px]">
       <span className="text-[13px] text-mute">{label}</span>
-      <span className="num text-[22px] sm:text-2xl">{value}</span>
+      <span className="kpi">{value}</span>
       <span className="text-xs text-mute">{children}</span>
     </div>
   );
@@ -55,7 +55,7 @@ export default function HomeView({ projects, transactions, tasks, me, onToggleTa
             {hello}, {me.split(' ')[0]}
           </h1>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
           <a className="btn" href="#tasks" onClick={() => setTab('tasks')}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Nueva tarea
@@ -71,9 +71,9 @@ export default function HomeView({ projects, transactions, tasks, me, onToggleTa
         <Kpi label="Presupuestado" value={ars(budgetARS)}>
           <span className="num text-soft">{usd(sum(projects, 'budgetUSD'))}</span> · {projects.length} proyectos
         </Kpi>
-        <div className="card flex flex-col gap-1.5 p-[18px]">
+        <div className="card flex min-w-0 flex-col gap-1.5 p-3.5 sm:p-[18px]">
           <span className="text-[13px] text-mute">Cobrado</span>
-          <span className="num text-[22px] sm:text-2xl">{ars(paidARS)}</span>
+          <span className="kpi">{ars(paidARS)}</span>
           <div className="flex items-center gap-2">
             <Progress value={pct(paidARS, budgetARS)} className="flex-1" />
             <span className="num text-xs text-soft">{pct(paidARS, budgetARS)}%</span>
@@ -91,7 +91,7 @@ export default function HomeView({ projects, transactions, tasks, me, onToggleTa
       <div className="flex flex-wrap gap-4">
         <section className="card min-w-0 flex-[3_1_480px]">
           <CardHeader title="Próximos cobros">
-            <a href="#payments" onClick={() => setTab('payments')} className="text-[13px] text-accent-ink hover:text-[#D6CFFF]">
+            <a href="#payments" onClick={() => setTab('payments')} className="text-[13px] text-accent-ink hover:text-accent-strong">
               Ver todos
             </a>
           </CardHeader>
@@ -124,7 +124,7 @@ export default function HomeView({ projects, transactions, tasks, me, onToggleTa
 
         <section className="card min-w-0 flex-[2_1_320px]">
           <CardHeader title={`Mis tareas · ${mine.length}`}>
-            <a href="#tasks" onClick={() => setTab('tasks')} className="text-[13px] text-accent-ink hover:text-[#D6CFFF]">
+            <a href="#tasks" onClick={() => setTab('tasks')} className="text-[13px] text-accent-ink hover:text-accent-strong">
               Abrir tablero
             </a>
           </CardHeader>
@@ -155,7 +155,7 @@ export default function HomeView({ projects, transactions, tasks, me, onToggleTa
       <div className="flex flex-wrap gap-4">
         <section className="card min-w-0 flex-[3_1_480px]">
           <CardHeader title="Proyectos activos">
-            <a href="#projects" onClick={() => setTab('projects')} className="text-[13px] text-accent-ink hover:text-[#D6CFFF]">
+            <a href="#projects" onClick={() => setTab('projects')} className="text-[13px] text-accent-ink hover:text-accent-strong">
               Ver proyectos
             </a>
           </CardHeader>
@@ -163,13 +163,13 @@ export default function HomeView({ projects, transactions, tasks, me, onToggleTa
             <Empty>Sin proyectos activos.</Empty>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] border-collapse text-[13px]">
+              <table className="w-full border-collapse sm:min-w-[520px] text-[13px]">
                 <thead>
                   <tr className="text-left text-xs text-mute">
                     <th className="px-4 py-2.5 font-medium">Proyecto</th>
                     <th className="px-4 py-2.5 font-medium">Cobrado</th>
                     <th className="px-4 py-2.5 font-medium">Entrega</th>
-                    <th className="px-4 py-2.5 font-medium">Equipo</th>
+                    <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Equipo</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -185,12 +185,12 @@ export default function HomeView({ projects, transactions, tasks, me, onToggleTa
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
-                            <Progress value={v} className="w-24" />
+                            <Progress value={v} className="w-14 sm:w-24" />
                             <span className="num text-xs">{v}%</span>
                           </div>
                         </td>
                         <td className={`px-4 py-3 ${daysUntil(p.deadline) < 0 ? 'text-bad' : 'text-soft'}`}>{shortDate(p.deadline)}</td>
-                        <td className="px-4 py-3">
+                        <td className="hidden px-4 py-3 sm:table-cell">
                           <div className="flex pl-1.5">
                             {(p.contributions || []).slice(0, 4).map((c) => (
                               <Avatar key={c.member} name={c.member} size={26} ring />

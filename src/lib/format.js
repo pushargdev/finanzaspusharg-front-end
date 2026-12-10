@@ -35,13 +35,8 @@ export const monthKey = (d) => toDay(d).slice(0, 7);
 export const initials = (name = '') =>
   name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 
-const AVATARS = [
-  ['#2A2550', '#C9C1FF'],
-  ['#10302B', '#5EEAD4'],
-  ['#33260F', '#F5C46B'],
-  ['#13284A', '#93C5FD'],
-  ['#3A1730', '#F9A8D4'],
-];
+// Colors per theme live in src/index.css (--avN-bg / --avN-fg).
+const AVATARS = [0, 1, 2, 3, 4].map((i) => [`var(--av${i}-bg)`, `var(--av${i}-fg)`]);
 const hash = (s) => {
   let h = 0;
   for (const c of String(s).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;

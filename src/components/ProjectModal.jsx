@@ -1,10 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { X, Layers, User, Calendar, DollarSign, Plus, ShieldCheck, Wrench, FileText, CheckCircle2 } from 'lucide-react';
+import { X, Plus, FileText, Wrench } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { Dialog, Field } from './ui';
+import { ars, usd } from '../lib/format';
+import { fetchDolarByDate } from '../services/api';
 
-export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdateProject, projectToEdit = null, rate = 1280 }) {
-  if (!isOpen) return null;
+const today = () => new Date().toISOString().slice(0, 10);
 
+const CONTRACT_OPTIONS = [['Con Contrato / Firmado', 'Firmado'], ['En Revisión', 'En revisión']];
+const FREQUENCIES = ['Mensual', 'Trimestral', 'Anual'];
+
+export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdateProject, projectToEdit = null, rate: liveRate = 1280 }) {
   const isEditing = !!projectToEdit;
 
   const COMPONENT_PRESETS = ['Campus web', 'Desktop app', 'Landing', 'App móvil', 'API / Backend', 'Panel admin', 'E-commerce', 'Storage', 'Branding / UI'];
@@ -14,6 +20,7 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
   const [budgetARS, setBudgetARS] = useState('');
   const [budgetUSD, setBudgetUSD] = useState('');
   const [deadline, setDeadline] = useState('2026-12-31');
+  const [startDate, setStartDate] = useState(today());
   const [description, setDescription] = useState('');
   const [components, setComponents] = useState([]);
   const [componentInput, setComponentInput] = useState('');
@@ -27,6 +34,21 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
   const [hasMaintenance, setHasMaintenance] = useState(false);
   const [maintenancePercentage, setMaintenancePercentage] = useState('10');
   const [maintenanceFrequency, setMaintenanceFrequency] = useState('Mensual');
+
+  // Past date: use that day's historical rate; today/future: live rate.
+  const [historicRate, setHistoricRate] = useState(null);
+  const isHistoric = !!startDate && startDate < today();
+  const rate = (isHistoric && historicRate) || liveRate;
+
+  useEffect(() => {
+    setHistoricRate(null);
+    if (!isOpen || !isHistoric) return;
+    let active = true;
+    fetchDolarByDate(startDate)
+      .then((d) => { if (active && d?.promedio) setHistoricRate(d.promedio); })
+      .catch((err) => console.error('Error al obtener dólar histórico:', err));
+    return () => { active = false; };
+  }, [isOpen, startDate, isHistoric]);
 
   useEffect(() => {
     if (projectToEdit) {
@@ -45,6 +67,7 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
           ? new Date(projectToEdit.deadline).toISOString().slice(0, 10)
           : '2026-12-31'
       );
+      setStartDate(projectToEdit.startDate ? String(projectToEdit.startDate).slice(0, 10) : today());
       setDescription(projectToEdit.description || '');
       setComponents(projectToEdit.platforms || []);
       setTechTags(projectToEdit.technologies || []);
@@ -65,6 +88,7 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
       setBudgetARS('');
       setBudgetUSD('');
       setDeadline('2026-12-31');
+      setStartDate(today());
       setDescription('');
       setComponents([]);
       setTechTags([]);
@@ -147,6 +171,7 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
       status: projectToEdit ? projectToEdit.status : 'En Curso',
       budgetARS: bARS,
       budgetUSD: Math.round(bUSD),
+      startDate,
       deadline,
       description: description || 'Proyecto registrado en pushArg Finanzas.',
       technologies: techArr,
@@ -173,7 +198,6 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
         ...projPayload,
         paidARS: 0,
         paidUSD: 0,
-        startDate: new Date().toISOString().slice(0, 10),
         teamCostARS: Math.round(bARS * 0.3),
         teamCostUSD: Math.round(bUSD * 0.3),
         milestones: [
@@ -188,205 +212,170 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-xl bg-[#121827] border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-5 relative max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-          <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
-            <Layers className="w-5 h-5 text-brand-purple" />
-            <span>{isEditing ? 'Editar Proyecto' : 'Crear Nuevo Proyecto'}</span>
-          </h2>
-          <button onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <Dialog open={isOpen} onClose={onClose} wide title={isEditing ? 'Editar proyecto' : 'Nuevo proyecto'}>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-7">
+        <Section title="Datos generales">
+          <div className="grid gap-4 sm:grid-cols-[1fr_160px_160px]">
+            <Field label="Nombre del proyecto">
+              <input
+                className="field"
+                name="project-name"
+                autoComplete="off"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Ej: Campus virtual, Landing V2…"
+              />
+            </Field>
+            <Field label="Fecha de inicio">
+              <input className="field" type="date" name="start-date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            </Field>
+            <Field label="Entrega estimada">
+              <input className="field" type="date" name="deadline" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+            </Field>
+          </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div>
-            <label className="block text-slate-300 font-semibold mb-1">Nombre del Proyecto</label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Ej: Dashboard Analytics BI, Landing Page V2..."
-              className="w-full px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-brand-purple"
-            />
-          </div>
-
-          {/* Client Inputs */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="block text-slate-300 font-semibold">Clientes</label>
-              <button
-                type="button"
-                onClick={addClient}
-                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all text-[11px] font-semibold"
-              >
-                <Plus className="w-3.5 h-3.5" /> Agregar
-              </button>
+            <span className="label">Clientes</span>
+            <div className="flex flex-col gap-2">
+              {clients.map((c, i) => (
+                <div key={i} className="flex gap-2">
+                  <input
+                    className="field min-w-0 flex-1"
+                    aria-label={`Nombre o empresa del cliente ${i + 1}`}
+                    autoComplete="off"
+                    required={i === 0}
+                    value={c.name}
+                    onChange={(e) => updateClient(i, 'name', e.target.value)}
+                    placeholder="Nombre o empresa…"
+                  />
+                  <input
+                    className="field min-w-0 flex-1"
+                    aria-label={`Apellido o razón social del cliente ${i + 1}`}
+                    autoComplete="off"
+                    value={c.lastName}
+                    onChange={(e) => updateClient(i, 'lastName', e.target.value)}
+                    placeholder="Apellido o razón social…"
+                  />
+                  {clients.length > 1 && (
+                    <button type="button" className="btn btn-ghost btn-icon shrink-0" aria-label={`Quitar cliente ${i + 1}`} onClick={() => removeClient(i)}>
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
-            {clients.map((c, i) => (
-              <div key={i} className="grid grid-cols-12 gap-2 items-start">
+            <button type="button" className="btn btn-ghost mt-1 h-8 px-2 text-accent-ink" onClick={addClient}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> Agregar otro cliente
+            </button>
+          </div>
+        </Section>
+
+        <Section title="Presupuesto" hint={`Si completás una sola moneda, la otra se calcula con el dólar ${isHistoric ? `del ${startDate.split('-').reverse().join('/')}` : 'de hoy'} a ${ars(rate)}.`}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="En pesos">
+              <Affix prefix="$">
                 <input
-                  type="text"
-                  value={c.name}
-                  onChange={(e) => updateClient(i, 'name', e.target.value)}
-                  placeholder="Nombre / Empresa"
-                  className="col-span-5 px-2.5 py-2 bg-[#171F33] border border-slate-800 rounded-lg text-white outline-none focus:border-brand-purple"
+                  className="field num pl-8"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  name="budget-ars"
+                  autoComplete="off"
+                  value={budgetARS}
+                  onChange={(e) => setBudgetARS(e.target.value)}
+                  placeholder={budgetUSD ? String(Math.round(budgetUSD * rate)) : '3500000'}
                 />
+              </Affix>
+            </Field>
+            <Field label="En dólares">
+              <Affix prefix="US$">
                 <input
-                  type="text"
-                  value={c.lastName}
-                  onChange={(e) => updateClient(i, 'lastName', e.target.value)}
-                  placeholder="Apellido / Razón Social"
-                  className="col-span-6 px-2.5 py-2 bg-[#171F33] border border-slate-800 rounded-lg text-white outline-none focus:border-brand-purple"
+                  className="field num pl-12"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  name="budget-usd"
+                  autoComplete="off"
+                  value={budgetUSD}
+                  onChange={(e) => setBudgetUSD(e.target.value)}
+                  placeholder={budgetARS ? String(Math.round(budgetARS / rate)) : '2800'}
                 />
-                <button
-                  type="button"
-                  onClick={() => removeClient(i)}
-                  disabled={clients.length === 1}
-                  className="col-span-1 flex items-center justify-center py-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-slate-800 disabled:opacity-30 transition-all"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+              </Affix>
+            </Field>
+          </div>
+        </Section>
+
+        <Section title="Acuerdos">
+          <div className="overflow-hidden rounded-xl border border-line">
+            <Toggle
+              icon={FileText}
+              title="Contrato de servicio"
+              description="Marcalo si hay un contrato firmado o en revisión."
+              checked={hasContract}
+              onChange={(on) => {
+                setHasContract(on);
+                if (on && contractStatus === 'Sin Contrato') setContractStatus('Con Contrato / Firmado');
+              }}
+            >
+              <Segmented label="Estado del contrato" options={CONTRACT_OPTIONS} value={contractStatus} onChange={setContractStatus} />
+            </Toggle>
+            <Toggle
+              icon={Wrench}
+              title="Mantenimiento"
+              description="Cobro recurrente, calculado como porcentaje del presupuesto."
+              checked={hasMaintenance}
+              onChange={setHasMaintenance}
+              last
+            >
+              <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
+                <Field label="Porcentaje">
+                  <Affix suffix="%">
+                    <input
+                      className="field num pr-8"
+                      type="number"
+                      inputMode="decimal"
+                      step="any"
+                      min="0"
+                      max="100"
+                      name="maintenance-pct"
+                      autoComplete="off"
+                      value={maintenancePercentage}
+                      onChange={(e) => setMaintenancePercentage(e.target.value)}
+                    />
+                  </Affix>
+                </Field>
+                <Segmented label="Frecuencia" options={FREQUENCIES.map((f) => [f, f])} value={maintenanceFrequency} onChange={setMaintenanceFrequency} />
               </div>
-            ))}
+              <p className="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-lg bg-bg px-3 py-2.5 text-[13px]">
+                <span className="text-mute">Cobro {maintenanceFrequency.toLowerCase()}</span>
+                <span>
+                  <span className="num font-semibold text-ink">{usd(calculatedMaintUSD)}</span>
+                  <span className="num ml-2 text-mute">{ars(calculatedMaintARS)}</span>
+                </span>
+              </p>
+            </Toggle>
           </div>
+        </Section>
 
-          {/* Budget */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-slate-300 font-semibold mb-1">Presupuesto ARS ($)</label>
-              <input
-                type="number"
-                value={budgetARS}
-                onChange={(e) => setBudgetARS(e.target.value)}
-                placeholder="Ej: 3500000"
-                className="w-full px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-brand-purple"
-              />
-            </div>
-            <div>
-              <label className="block text-slate-300 font-semibold mb-1">Presupuesto USD ($)</label>
-              <input
-                type="number"
-                value={budgetUSD}
-                onChange={(e) => setBudgetUSD(e.target.value)}
-                placeholder="Ej: 2800"
-                className="w-full px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-brand-purple"
-              />
-            </div>
-          </div>
-
-          {/* Contract Status Section */}
-          <div className="p-3.5 rounded-xl bg-[#171F33] border border-slate-800 space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-slate-200 font-bold flex items-center gap-2">
-                <FileText className="w-4 h-4 text-brand-purple" />
-                <span>¿Tiene Contrato de Servicio?</span>
-              </label>
-              <input
-                type="checkbox"
-                checked={hasContract}
-                onChange={(e) => setHasContract(e.target.checked)}
-                className="w-4 h-4 accent-brand-purple rounded cursor-pointer"
-              />
-            </div>
-            {hasContract && (
-              <div className="pt-2 border-t border-slate-800 grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] text-slate-400 font-medium mb-1">Estado del Contrato</label>
-                  <select
-                    value={contractStatus}
-                    onChange={(e) => setContractStatus(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-[#121827] border border-slate-700 rounded-lg text-white outline-none focus:border-brand-purple"
-                  >
-                    <option value="Con Contrato / Firmado">📜 Con Contrato / Firmado</option>
-                    <option value="En Revisión">⏳ En Revisión</option>
-                    <option value="Sin Contrato">🚫 Sin Contrato</option>
-                  </select>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Maintenance Section */}
-          <div className="p-3.5 rounded-xl bg-[#171F33] border border-slate-800 space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-slate-200 font-bold flex items-center gap-2">
-                <Wrench className="w-4 h-4 text-brand-magenta" />
-                <span>¿Incluye Servicio de Mantenimiento?</span>
-              </label>
-              <input
-                type="checkbox"
-                checked={hasMaintenance}
-                onChange={(e) => setHasMaintenance(e.target.checked)}
-                className="w-4 h-4 accent-brand-magenta rounded cursor-pointer"
-              />
-            </div>
-            {hasMaintenance && (
-              <div className="pt-2 border-t border-slate-800 space-y-2">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] text-slate-400 font-medium mb-1">% Mantenimiento del Proyecto</label>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        max="100"
-                        value={maintenancePercentage}
-                        onChange={(e) => setMaintenancePercentage(e.target.value)}
-                        placeholder="Ej: 3.75"
-                        className="w-full px-3 py-1.5 bg-[#121827] border border-slate-700 rounded-lg text-white outline-none focus:border-brand-magenta pr-7"
-                      />
-                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">%</span>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-slate-400 font-medium mb-1">Frecuencia de Cobro</label>
-                    <select
-                      value={maintenanceFrequency}
-                      onChange={(e) => setMaintenanceFrequency(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-[#121827] border border-slate-700 rounded-lg text-white outline-none focus:border-brand-magenta"
-                    >
-                      <option value="Mensual">Mensual</option>
-                      <option value="Trimestral">Trimestral</option>
-                      <option value="Anual">Anual</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Calculation preview */}
-                <div className="p-2.5 rounded-lg bg-[#121827] border border-brand-magenta/30 flex items-center justify-between text-xs">
-                  <span className="text-slate-300 font-semibold">Valor Mantenimiento ({maintenanceFrequency}):</span>
-                  <div className="text-right">
-                    <span className="font-extrabold text-brand-magenta block">
-                      ${calculatedMaintUSD.toLocaleString('en-US')} USD
-                    </span>
-                    <span className="text-[10px] text-slate-400 block font-medium">
-                      ${calculatedMaintARS.toLocaleString('es-AR')} ARS
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Component Presets */}
+        <Section title="Alcance">
           <div>
-            <label className="block text-slate-300 font-semibold mb-1">Componentes del proyecto</label>
-            <div className="flex flex-wrap gap-1.5">
-              {COMPONENT_PRESETS.map((c) => {
+            <span className="label" id="components-label">
+              Componentes
+            </span>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="components-label">
+              {[...COMPONENT_PRESETS, ...components.filter((c) => !COMPONENT_PRESETS.includes(c))].map((c) => {
                 const active = components.includes(c);
                 return (
                   <button
                     key={c}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => toggleComponent(c)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all ${
-                      active
-                        ? 'bg-brand-magenta/20 text-brand-magenta border-brand-magenta/40'
-                        : 'bg-[#171F33] text-slate-300 border-slate-800 hover:border-slate-600'
+                    className={`h-8 rounded-full border px-3 text-[13px] transition-colors ${
+                      active ? 'border-accent bg-accent-bg text-accent-ink' : 'border-line bg-raise text-soft hover:border-line4 hover:text-ink'
                     }`}
                   >
                     {c}
@@ -394,95 +383,145 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
                 );
               })}
             </div>
-            {components.filter((c) => !COMPONENT_PRESETS.includes(c)).map((c) => (
-              <span key={c} className="inline-flex items-center gap-1 mt-2 mr-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-magenta/20 text-brand-magenta border border-brand-magenta/40">
-                {c}
-                <button type="button" onClick={() => toggleComponent(c)} className="hover:text-white">
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
-            <div className="flex gap-2 mt-2">
+            <div className="mt-2 flex gap-2">
               <input
-                type="text"
+                className="field min-w-0 flex-1"
+                aria-label="Otro componente"
+                autoComplete="off"
                 value={componentInput}
                 onChange={(e) => setComponentInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustomComponent(); } }}
-                placeholder="Otro componente..."
-                className="flex-1 px-2.5 py-2 bg-[#171F33] border border-slate-800 rounded-lg text-white outline-none focus:border-brand-purple"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addCustomComponent();
+                  }
+                }}
+                placeholder="Otro componente…"
               />
-              <button
-                type="button"
-                onClick={addCustomComponent}
-                className="px-2.5 py-2 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all"
-              >
-                <Plus className="w-4 h-4" />
+              <button type="button" className="btn btn-icon shrink-0" aria-label="Agregar componente" onClick={addCustomComponent}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
 
           <div>
-            <label className="block text-slate-300 font-semibold mb-1">Fecha de Entrega Estimada</label>
-            <input
-              type="date"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-brand-purple"
-            />
+            <label className="label" htmlFor="tech-input">
+              Tecnologías <span className="opacity-70">· Enter o coma para agregar</span>
+            </label>
+            <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-line3 bg-raise px-2 py-1.5 focus-within:border-accent-hi">
+              {techTags.map((t) => (
+                <span key={t} className="inline-flex h-7 items-center gap-1 rounded-md bg-hover pl-2 pr-1 text-[13px] text-soft">
+                  {t}
+                  <button type="button" className="rounded p-0.5 text-mute hover:text-ink" aria-label={`Quitar ${t}`} onClick={() => removeTechTag(t)}>
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </span>
+              ))}
+              <input
+                id="tech-input"
+                className="h-7 min-w-[140px] flex-1 bg-transparent px-1 text-sm text-ink placeholder:text-mute focus:outline-none"
+                autoComplete="off"
+                value={techInput}
+                onChange={(e) => setTechInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ',') {
+                    e.preventDefault();
+                    addTechTag();
+                  } else if (e.key === 'Backspace' && !techInput && techTags.length) {
+                    removeTechTag(techTags[techTags.length - 1]);
+                  }
+                }}
+                placeholder={techTags.length ? '' : 'React, Node, MongoDB…'}
+              />
+            </div>
           </div>
 
-          <div>
-            <label className="block text-slate-300 font-semibold mb-1">Descripción Breve</label>
+          <Field label="Descripción">
             <textarea
-              rows={3}
+              className="field h-24 resize-y py-2"
+              name="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Detalles sobre entregables, requerimientos o contrato..."
-              className="w-full px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-brand-purple"
+              placeholder="Entregables, requerimientos, condiciones del contrato…"
             />
-          </div>
+          </Field>
+        </Section>
 
-          <div>
-            <label className="block text-slate-300 font-semibold mb-1">Tecnologías</label>
-            {techTags.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {techTags.map((t) => (
-                  <span key={t} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-purple/20 text-brand-purple border border-brand-purple/40">
-                    {t}
-                    <button type="button" onClick={() => removeTechTag(t)} className="hover:text-white">
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-            <input
-              type="text"
-              value={techInput}
-              onChange={(e) => setTechInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTechTag(); } }}
-              placeholder="Ej: React, Node, Bunny Storage, MongoDB..."
-              className="w-full px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-brand-purple"
-            />
-          </div>
+        <div className="sticky -bottom-5 -mx-5 -mb-5 flex justify-end gap-2 border-t border-line bg-panel px-5 py-4">
+          <button type="button" className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" className="btn btn-p">
+            {isEditing ? 'Guardar cambios' : 'Crear proyecto'}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
 
-          <div className="pt-3 border-t border-slate-800 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold hover:bg-slate-700 transition-all"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 rounded-xl bg-gradient-to-r from-brand-violet to-brand-magenta text-white font-bold shadow-glow-purple transition-all"
-            >
-              {isEditing ? 'Guardar Cambios' : 'Crear Proyecto'}
-            </button>
-          </div>
-        </form>
+function Section({ title, hint, children }) {
+  return (
+    <section className="flex flex-col gap-4">
+      <div>
+        <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
+        {hint && <p className="mt-0.5 text-xs text-mute">{hint}</p>}
       </div>
+      {children}
+    </section>
+  );
+}
+
+function Affix({ prefix, suffix, children }) {
+  return (
+    <span className="relative block">
+      {prefix && <span className="num pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-mute">{prefix}</span>}
+      {children}
+      {suffix && <span className="num pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-mute">{suffix}</span>}
+    </span>
+  );
+}
+
+// One row of the "Acuerdos" card: the whole header row is the switch's hit target.
+function Toggle({ icon: Icon, title, description, checked, onChange, last = false, children }) {
+  return (
+    <div className={last ? '' : 'border-b border-line'}>
+      <label className="flex cursor-pointer items-center gap-3 px-4 py-3.5 transition-colors hover:bg-hover">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-raise text-mute">
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-ink">{title}</span>
+          <span className="block text-xs text-mute">{description}</span>
+        </span>
+        <input type="checkbox" role="switch" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span
+          aria-hidden="true"
+          className="relative h-5 w-9 shrink-0 rounded-full bg-line3 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-accent peer-checked:after:translate-x-4 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus"
+        />
+      </label>
+      {checked && <div className="border-t border-line bg-bg/40 px-4 py-4">{children}</div>}
     </div>
+  );
+}
+
+function Segmented({ label, options, value, onChange }) {
+  return (
+    <fieldset>
+      <legend className="label">{label}</legend>
+      <div className="inline-flex rounded-lg border border-line3 bg-raise p-0.5">
+        {options.map(([v, text]) => (
+          <label
+            key={v}
+            className={`cursor-pointer rounded-md px-3 py-1.5 text-[13px] transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus ${
+              value === v ? 'bg-accent-bg text-accent-ink' : 'text-mute hover:text-ink'
+            }`}
+          >
+            <input type="radio" className="sr-only" name={label} value={v} checked={value === v} onChange={() => onChange(v)} />
+            {text}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

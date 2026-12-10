@@ -13,6 +13,7 @@ import LoginScreen from './components/LoginScreen';
 import UserSettings from './components/UserSettings';
 import UpdateManager from './components/UpdateManager';
 import { Dialog, Field } from './components/ui';
+import { useTheme } from './lib/theme';
 
 import {
   fetchProjects,
@@ -48,6 +49,7 @@ export default function App() {
     const saved = localStorage.getItem('pusharg_user');
     return saved ? JSON.parse(saved) : null;
   });
+  const theme = useTheme();
 
   // The open screen lives in the URL hash so back/forward and reloads keep it.
   const [tab, setTabState] = useState(tabFromHash);
@@ -322,7 +324,7 @@ export default function App() {
   const openTasks = tasks.items.filter((t) => t.status !== 'done' && t.assignee === me).length;
 
   return (
-    <div className="min-h-screen bg-bg text-ink lg:flex">
+    <div className="min-h-screen bg-bg text-ink md:flex">
       <UpdateManager />
       <Sidebar
         tab={tab}
@@ -335,10 +337,11 @@ export default function App() {
         dolar={dolar}
         live={isLiveConnected}
         onSync={syncAll}
+        theme={theme}
       />
-      <MobileBars tab={tab} setTab={setTab} currentUser={currentUser} live={isLiveConnected} onSync={syncAll} />
+      <MobileBars tab={tab} setTab={setTab} currentUser={currentUser} live={isLiveConnected} onSync={syncAll} theme={theme} />
 
-      <main className="mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-8 lg:pb-12 lg:pt-7">
+      <main className="mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-5 md:pb-12 lg:px-8 lg:pt-7">
         {tab === 'home' && (
           <HomeView
             projects={projects}
@@ -402,11 +405,12 @@ export default function App() {
               setCurrentUser(updated);
               localStorage.setItem('pusharg_user', JSON.stringify(updated));
             }}
+            theme={theme}
           />
         )}
       </main>
 
-      {/* Mounted only while open: TransactionModal declares its hooks after an early return. */}
+      {/* Mounted only while open so its fields start fresh each time. */}
       {isNewTxOpen && (
         <TransactionModal isOpen onClose={() => setIsNewTxOpen(false)} projects={projects} onAddTransaction={handleAddTransaction} rate={dolarRate} />
       )}

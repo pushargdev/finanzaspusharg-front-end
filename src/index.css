@@ -2,17 +2,94 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme tokens as RGB channels so Tailwind opacity modifiers (bg-panel/80) keep working.
+   index.html sets data-theme on <html> before first paint; src/lib/theme.js changes it. */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: 11 13 18;
+  --side: 14 16 22;
+  --panel: 18 21 28;
+  --raise: 23 26 34;
+  --hover: 21 25 34;
+  --press: 30 34 44;
+  --sunk: 15 17 23;
+  --line: 32 36 47;
+  --line2: 26 30 39;
+  --line3: 42 47 60;
+  --line4: 56 62 77;
+  --ink: 231 233 238;
+  --soft: 197 202 214;
+  --dim: 163 169 186;
+  --mute: 139 145 163;
+  --focus: 169 157 255;
+  --accent: 101 80 230;
+  --accent-hi: 139 124 246;
+  --accent-ink: 180 169 255;
+  --accent-bg: 29 26 54;
+  --accent-hover: 88 67 216;
+  --accent-strong: 214 207 255;
+  --ok: 74 222 154;
+  --ok-bg: 15 42 31;
+  --warn: 245 181 68;
+  --warn-bg: 45 34 16;
+  --bad: 248 113 113;
+  --bad-bg: 46 20 22;
+  --av0-bg: #2a2550; --av0-fg: #c9c1ff;
+  --av1-bg: #10302b; --av1-fg: #5eead4;
+  --av2-bg: #33260f; --av2-fg: #f5c46b;
+  --av3-bg: #13284a; --av3-fg: #93c5fd;
+  --av4-bg: #3a1730; --av4-fg: #f9a8d4;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: 246 247 249;
+  --side: 255 255 255;
+  --panel: 255 255 255;
+  --raise: 244 245 248;
+  --hover: 240 241 245;
+  --press: 232 234 240;
+  --sunk: 241 242 246;
+  --line: 227 230 236;
+  --line2: 236 238 242;
+  --line3: 213 217 225;
+  --line4: 185 191 203;
+  --ink: 20 22 28;
+  --soft: 58 63 75;
+  --dim: 75 81 97;
+  --mute: 100 107 123;
+  --focus: 109 90 232;
+  --accent: 91 69 224;
+  --accent-hi: 109 90 232;
+  --accent-ink: 75 54 201;
+  --accent-bg: 238 235 253;
+  --accent-hover: 76 55 207;
+  --accent-strong: 58 40 168;
+  --ok: 18 128 90;
+  --ok-bg: 227 246 238;
+  --warn: 161 92 0;
+  --warn-bg: 253 241 220;
+  --bad: 194 51 58;
+  --bad-bg: 252 232 232;
+  --av0-bg: #e9e5ff; --av0-fg: #4b36c9;
+  --av1-bg: #d9f5ee; --av1-fg: #0f6b5a;
+  --av2-bg: #fbedd3; --av2-fg: #8a5200;
+  --av3-bg: #dceafe; --av3-fg: #1d4ed8;
+  --av4-bg: #fbe1ef; --av4-fg: #a3215f;
+}
+
 @layer base {
   html {
-    color-scheme: dark;
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
   }
   body {
     @apply bg-bg text-ink;
     touch-action: manipulation;
   }
   :focus-visible {
-    outline: 2px solid #A99DFF;
+    outline: 2px solid rgb(var(--focus));
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -20,55 +97,38 @@
   }
 }
 
-/* Custom scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+/* Scrollbars follow the theme */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(var(--line3)); border-radius: 9999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: rgb(var(--line4)); background-clip: padding-box; }
 
-::-webkit-scrollbar-track {
-  background: #0B0D12;
-}
+/* Number fields show their unit as a prefix/suffix; the browser spinners add noise. */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
 
-::-webkit-scrollbar-thumb {
-  background: #2A344B;
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #6550E6;
-}
-
-/* Glassmorphism effects */
-.glass-panel {
-  background: rgba(18, 24, 39, 0.75);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.glass-panel-glow {
-  background: rgba(18, 24, 39, 0.85);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(139, 92, 246, 0.25);
-  box-shadow: 0 0 20px -5px rgba(124, 58, 237, 0.15);
-}
-
-.gradient-text {
-  color: #B4A9FF;
-}
-
-/* Redesign primitives */
 @layer components {
   .card { @apply bg-panel border border-line rounded-xl; }
-  .btn { @apply inline-flex items-center justify-center gap-2 h-10 px-3.5 rounded-lg border border-[#2A2F3C] bg-raise text-ink text-[13px] font-medium cursor-pointer transition-colors hover:bg-[#1E222C] hover:border-[#383E4D] disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn { @apply inline-flex items-center justify-center gap-2 h-10 px-3.5 rounded-lg border border-line3 bg-raise text-ink text-[13px] font-medium cursor-pointer whitespace-nowrap transition-colors hover:bg-press hover:border-line4 disabled:opacity-50 disabled:cursor-not-allowed; }
   .btn-p { @apply bg-accent border-accent text-white hover:bg-accent-hover hover:border-accent-hover; }
   .btn-icon { @apply w-10 px-0; }
   .btn-ghost { @apply border-transparent bg-transparent text-mute hover:text-ink hover:bg-hover hover:border-transparent; }
   .chip { @apply inline-flex items-center h-[22px] px-2 rounded-full text-xs font-medium whitespace-nowrap; }
   .num { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
-  .field { @apply h-10 w-full rounded-lg border border-[#2A2F3C] bg-raise px-3 text-sm text-ink placeholder:text-mute focus:border-accent-hi focus:outline-none; }
+  /* 16px on phones: iOS zooms into any focused field smaller than that. */
+  .field { @apply h-10 w-full min-w-0 rounded-lg border border-line3 bg-raise px-3 text-base text-ink placeholder:text-mute focus:border-accent-hi focus:outline-none sm:text-sm; }
   .label { @apply block text-xs text-mute mb-1.5; }
-  .h-page { @apply text-2xl font-semibold tracking-tight text-balance; }
+  .h-page { @apply text-xl font-semibold tracking-tight text-balance sm:text-2xl; }
   .h-card { @apply text-[15px] font-semibold; }
+  /* KPI figures shrink with the viewport on phones so long peso amounts never overflow a card. */
+  .kpi { @apply num block truncate text-[clamp(1rem,4.4vw,1.375rem)] leading-tight sm:text-2xl; }
+  .link { @apply text-accent-ink hover:text-accent-strong; }
+}
+
+/* Touch screens: 44px hit targets (Apple HIG / WCAG 2.5.5). */
+@media (pointer: coarse) {
+  .btn { min-height: 44px; }
+  .btn-icon { min-width: 44px; }
+  .field { min-height: 44px; }
 }

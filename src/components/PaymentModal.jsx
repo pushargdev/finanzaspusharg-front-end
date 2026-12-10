@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, DollarSign, RefreshCw, Check, CalendarClock } from 'lucide-react';
+import { RefreshCw, Check, CalendarClock } from 'lucide-react';
+import { Dialog, Field } from './ui';
+import { ars } from '../lib/format';
 import confetti from 'canvas-confetti';
 import { fetchDolar, fetchDolarByDate } from '../services/api';
 
@@ -70,15 +72,15 @@ export default function PaymentModal({ isOpen, onClose, project, onSubmit, fallb
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const ars = parseFloat(amountARS) || 0;
-    const usd = parseFloat(amountUSD) || 0;
-    if (ars <= 0 && usd <= 0) return;
+    const arsN = parseFloat(amountARS) || 0;
+    const usdN = parseFloat(amountUSD) || 0;
+    if (arsN <= 0 && usdN <= 0) return;
 
     setSaving(true);
     try {
       await onSubmit({
-        amountARS: Math.round(ars),
-        amountUSD: Math.round(usd * 100) / 100,
+        amountARS: Math.round(arsN),
+        amountUSD: Math.round(usdN * 100) / 100,
         exchangeRate: rate,
         date,
         note: note.trim(),
@@ -91,113 +93,82 @@ export default function PaymentModal({ isOpen, onClose, project, onSubmit, fallb
     }
   };
 
-  if (!isOpen || !project) return null;
-
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-md bg-[#121827] border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-5 relative max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-          <div>
-            <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
-              <DollarSign className="w-5 h-5 text-emerald-400" />
-              <span>Registrar Pago</span>
-            </h2>
-            <p className="text-[11px] text-slate-400 mt-0.5">{project.name}</p>
-          </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
-            <X className="w-5 h-5" />
+    <Dialog open={isOpen && !!project} onClose={onClose} title={`Registrar cobro · ${project?.name || ''}`}>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {/* Rate banner: live today, historical for a past date */}
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-sunk px-3 py-2.5 text-[13px]">
+          <span className="flex min-w-0 items-center gap-2 text-dim">
+            {isHistoric ? (
+              <CalendarClock className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+            ) : (
+              <RefreshCw className={`h-4 w-4 shrink-0 text-accent-ink ${loadingRate ? 'animate-spin' : ''}`} aria-hidden="true" />
+            )}
+            <span className="truncate">{isHistoric ? `Dólar al ${rateInfo?.fecha || date}` : 'Dólar blue ahora'}</span>
+          </span>
+          <span className="num shrink-0 font-semibold text-ink" aria-live="polite">
+            {loadingRate ? 'Cargando…' : rateError ? '—' : ars(rate)}
+          </span>
+        </div>
+        {rateError && <p className="-mt-2 text-xs text-bad">{rateError}. Cargá los montos a mano.</p>}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Monto en pesos">
+            <input
+              className="field num"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="any"
+              name="amount-ars"
+              autoComplete="off"
+              value={amountARS}
+              onChange={(e) => onChangeARS(e.target.value)}
+              placeholder="500000"
+            />
+          </Field>
+          <Field label="Monto en dólares">
+            <input
+              className="field num"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="any"
+              name="amount-usd"
+              autoComplete="off"
+              value={amountUSD}
+              onChange={(e) => onChangeUSD(e.target.value)}
+              placeholder="325"
+            />
+          </Field>
+        </div>
+        <p className="-mt-2 text-xs text-mute">
+          Escribí uno y el otro se completa con el dólar {isHistoric ? 'de esa fecha' : 'de este momento'}.
+        </p>
+
+        <Field label="Fecha del cobro">
+          <input className="field" type="date" name="date" value={date} max={today()} onChange={(e) => setDate(e.target.value || today())} />
+        </Field>
+        {isHistoric && (
+          <p className="-mt-2 text-xs text-warn">
+            Fecha pasada: se usa el dólar de ese día{rateInfo?.fecha && rateInfo.fecha !== date ? ` (el más cercano es ${rateInfo.fecha})` : ''}.
+          </p>
+        )}
+
+        <Field label="Nota (opcional)">
+          <input className="field" name="note" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anticipo 50%, cuota 2…" />
+        </Field>
+
+        <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+          <button type="button" className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" className="btn btn-p" disabled={saving || loadingRate}>
+            <Check className="h-4 w-4" aria-hidden="true" />
+            {saving ? 'Guardando…' : 'Registrar cobro'}
           </button>
         </div>
-
-        {/* Rate banner: live today, historical for a past date */}
-        <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#171F33] border border-slate-800 text-xs">
-          <span className="flex items-center gap-2 text-slate-300">
-            {isHistoric
-              ? <CalendarClock className="w-3.5 h-3.5 text-amber-400" />
-              : <RefreshCw className={`w-3.5 h-3.5 text-brand-purple ${loadingRate ? 'animate-spin' : ''}`} />}
-            {isHistoric ? `Dólar al ${rateInfo?.fecha || date}` : 'Dólar al momento'}
-          </span>
-          <span className="font-bold text-white">
-            {loadingRate ? 'Cargando...' : rateError ? '—' : `$${rate.toLocaleString('es-AR')} ARS`}
-          </span>
-        </div>
-        {rateError && <p className="text-[10px] text-rose-400 -mt-3">{rateError}</p>}
-
-        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-slate-300 font-semibold mb-1">Monto ARS ($)</label>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={amountARS}
-                onChange={(e) => onChangeARS(e.target.value)}
-                placeholder="Ej: 500000"
-                className="w-full px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-emerald-500"
-              />
-            </div>
-            <div>
-              <label className="block text-slate-300 font-semibold mb-1">Monto USD ($)</label>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={amountUSD}
-                onChange={(e) => onChangeUSD(e.target.value)}
-                placeholder="Ej: 325"
-                className="w-full px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-emerald-500"
-              />
-            </div>
-          </div>
-          <p className="text-[10px] text-slate-500 -mt-2">
-            Escribí uno y se completa el otro con el dólar {isHistoric ? 'de esa fecha' : 'de este momento'} (${rate.toLocaleString('es-AR')}).
-          </p>
-
-          <div>
-            <label className="block text-slate-300 font-semibold mb-1">Fecha del pago</label>
-            <input
-              type="date"
-              value={date}
-              max={today()}
-              onChange={(e) => setDate(e.target.value || today())}
-              className="w-full px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-emerald-500"
-            />
-            {isHistoric && (
-              <p className="text-[10px] text-amber-400/80 mt-1">
-                Fecha pasada: se usa el dólar histórico de ese día{rateInfo?.fecha && rateInfo.fecha !== date ? ` (más cercano: ${rateInfo.fecha})` : ''}.
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-slate-300 font-semibold mb-1">Nota (opcional)</label>
-            <input
-              type="text"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Ej: Anticipo 50%, cuota 2..."
-              className="w-full px-3.5 py-2.5 bg-[#171F33] border border-slate-800 rounded-xl text-white outline-none focus:border-emerald-500"
-            />
-          </div>
-
-          <div className="pt-3 border-t border-slate-800 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold hover:bg-slate-700 transition-all"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving || loadingRate}
-              className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-bold shadow-lg flex items-center gap-2 transition-all disabled:opacity-60"
-            >
-              <Check className="w-4 h-4" />
-              {saving ? 'Guardando...' : 'Registrar Pago'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Dialog>
   );
 }

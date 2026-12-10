@@ -3,6 +3,18 @@
 // type: 'nuevo' | 'mejora' | 'arreglo'
 export const CHANGELOG = [
   {
+    version: '1.2.0',
+    date: '2026-12-10',
+    title: 'Modo claro y mejor en celular y tablet',
+    changes: [
+      { type: 'nuevo', area: 'General', text: 'Modo claro. Se cambia con el botón de sol/luna o en Configuración › Apariencia (Sistema, Claro u Oscuro).' },
+      { type: 'mejora', area: 'Tablet', text: 'En tablet el menú pasa a una barra lateral con íconos.' },
+      { type: 'mejora', area: 'Celulares', text: 'Pagos y Bóveda se ven como lista, las tareas se recorren deslizando entre columnas y los botones son más fáciles de tocar.' },
+      { type: 'mejora', area: 'Proyectos', text: 'La ventana para crear o editar un proyecto está rediseñada.' },
+      { type: 'mejora', area: 'General', text: 'Las ventanas de cobro, movimiento y la configuración tienen el diseño nuevo.' },
+    ],
+  },
+  {
     version: '1.1.0',
     date: '2026-12-10',
     title: 'Nuevo diseño y actualizaciones automáticas',

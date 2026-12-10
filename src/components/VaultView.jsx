@@ -275,18 +275,18 @@ export default function VaultView({ store, projects, me, vaultKey, setVaultKey, 
         </div>
       </header>
 
-      <div role="status" className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[10px] border border-[#1F3A2E] bg-[#0E1A15] px-4 py-3 text-[13px]">
+      <div role="status" className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[10px] border border-ok/30 bg-ok-bg px-4 py-3 text-[13px]">
         <span className="flex items-center gap-2 font-medium text-ok">
           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           Desbloqueada
         </span>
-        <span className="text-[#A3A9BA]">
+        <span className="text-dim">
           Se bloquea sola en{' '}
           <span className="num text-ink">
             {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
           </span>
         </span>
-        <span className="text-[#A3A9BA]">Cifrado en tu dispositivo: el servidor nunca ve las claves</span>
+        <span className="text-dim">Cifrado en tu dispositivo: el servidor nunca ve las claves</span>
         {stale.length > 0 && <span className="text-warn sm:ml-auto">{stale.length} claves para rotar</span>}
       </div>
 
@@ -305,7 +305,7 @@ export default function VaultView({ store, projects, me, vaultKey, setVaultKey, 
               aria-current={folder === id ? 'true' : undefined}
               onClick={() => setFolder(id)}
               className={`flex h-10 shrink-0 items-center gap-2.5 rounded-lg px-3 text-sm font-medium ${
-                folder === id ? 'bg-accent-bg text-white' : 'text-[#A3A9BA] hover:bg-hover hover:text-ink'
+                folder === id ? 'bg-accent-bg text-ink' : 'text-dim hover:bg-hover hover:text-ink'
               }`}
             >
               {color && <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: color }} aria-hidden="true" />}
@@ -315,7 +315,7 @@ export default function VaultView({ store, projects, me, vaultKey, setVaultKey, 
           ))}
         </nav>
 
-        <section className="card min-w-0 flex-[999_1_560px]">
+        <section className="card min-w-0 flex-[999_1_560px] overflow-hidden">
           <div className="flex items-center justify-between gap-3 px-4 py-3.5">
             <h2 className="h-card">
               {folders.find(([id]) => id === folder)?.[1]} <span className="font-normal text-mute">· {shown.length} accesos</span>
@@ -327,8 +327,62 @@ export default function VaultView({ store, projects, me, vaultKey, setVaultKey, 
           {shown.length === 0 ? (
             <Empty>Sin accesos en esta carpeta.</Empty>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] border-collapse text-[13px]">
+            <>
+            <ul className="md:hidden">
+              {shown.map((it) => {
+                const old = daysUntil(it.updatedAt) < -ROTATE_DAYS;
+                const open = revealed[it.id];
+                return (
+                  <li key={it.id} className="flex flex-col gap-2 border-t border-line2 px-4 py-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className={`font-medium ${it.unreadable ? 'text-bad' : ''}`}>{it.name}</div>
+                        <div className="truncate text-xs text-mute" translate="no">
+                          {it.username}
+                          {it.host ? ` · ${it.host}` : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon shrink-0"
+                        aria-label={`Editar ${it.name}`}
+                        onClick={() => setEditing(it)}
+                        disabled={it.unreadable}
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1 rounded-lg bg-sunk py-0.5 pl-3 pr-0.5">
+                      <span className={`num min-w-0 flex-1 truncate text-[13px] ${open ? '' : 'tracking-[.12em]'}`} translate="no">
+                        {open ? it.password : '••••••••••'}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon"
+                        aria-label={`${open ? 'Ocultar' : 'Mostrar'} contraseña de ${it.name}`}
+                        onClick={() => setRevealed({ ...revealed, [it.id]: !open })}
+                        disabled={it.unreadable}
+                      >
+                        {open ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-icon" aria-label={`Copiar contraseña de ${it.name}`} onClick={() => copy(it)} disabled={it.unreadable}>
+                        <Copy className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      {it.security ? <Chip tone={SECURITY_TONE[it.security]}>{it.security}</Chip> : <span />}
+                      <span className={old ? 'text-warn' : 'text-mute'}>
+                        {shortDate(it.updatedAt)}
+                        {old && ' · rotar'}
+                        {it.updatedBy && ` · ${it.updatedBy}`}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[640px] border-collapse text-[13px]">
                 <thead>
                   <tr className="text-left text-xs text-mute">
                     <th className="px-3 py-2.5 font-medium">Servicio</th>
@@ -404,6 +458,7 @@ export default function VaultView({ store, projects, me, vaultKey, setVaultKey, 
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </section>
       </div>

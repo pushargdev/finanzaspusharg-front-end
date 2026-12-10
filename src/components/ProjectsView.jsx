@@ -138,7 +138,7 @@ export default function ProjectsView({
               <Chip tone={STATUS_TONE[project.status] || 'neu'}>{project.status}</Chip>
             </div>
             <p className="mt-2 text-[13px] text-mute">
-              <a href="#clients" onClick={() => setTab('clients')} className="text-accent-ink hover:text-[#D6CFFF]">
+              <a href="#clients" onClick={() => setTab('clients')} className="text-accent-ink hover:text-accent-strong">
                 {project.client}
               </a>
               {' · '}
@@ -168,7 +168,7 @@ export default function ProjectsView({
               aria-selected={section === id}
               onClick={() => setSection(id)}
               className={`-mb-px h-10 whitespace-nowrap border-b-2 text-sm font-medium ${
-                section === id ? 'border-accent-hi text-white' : 'border-transparent text-mute hover:text-ink'
+                section === id ? 'border-accent-hi text-ink' : 'border-transparent text-mute hover:text-ink'
               }`}
             >
               {label}
@@ -210,7 +210,7 @@ export default function ProjectsView({
                               <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
                             </span>
                           ) : (
-                            <span className="h-6 w-6 shrink-0 rounded-full border-2 border-dashed border-[#3A4050]" aria-hidden="true" />
+                            <span className="h-6 w-6 shrink-0 rounded-full border-2 border-dashed border-line4" aria-hidden="true" />
                           )}
                           <div className="min-w-0 flex-1">
                             <div className="font-medium">{m.name}</div>
@@ -278,7 +278,7 @@ export default function ProjectsView({
               <section className="card flex flex-col gap-2.5 p-[18px]">
                 <div className="flex items-center justify-between">
                   <h2 className="h-card">Accesos</h2>
-                  <a href="#vault" onClick={() => setTab('vault')} className="text-[13px] text-accent-ink hover:text-[#D6CFFF]">
+                  <a href="#vault" onClick={() => setTab('vault')} className="text-[13px] text-accent-ink hover:text-accent-strong">
                     Abrir bóveda
                   </a>
                 </div>
