@@ -5,9 +5,24 @@ import { ars, usd, pct, shortDate, dayAndMonth, daysUntil, idOf } from '../lib/f
 
 const sum = (list, key) => list.reduce((acc, x) => acc + (Number(x[key]) || 0), 0);
 
+// A milestone is paid if a payment settled it; the rest of the money covers the others in date order.
+export function milestonesWithStatus(project) {
+  const list = project.milestones || [];
+  let left = (project.paidARS || 0) - list.filter((m) => m.status === 'Cobrado').reduce((a, m) => a + (m.amountARS || 0), 0);
+  return [...list]
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .map((m) => {
+      if (m.status === 'Cobrado') return m;
+      const amount = m.amountARS || 0;
+      const covered = left >= amount;
+      left -= amount;
+      return covered ? { ...m, status: 'Cobrado' } : m;
+    });
+}
+
 export function pendingMilestones(projects) {
   return projects
-    .flatMap((p) => (p.milestones || []).filter((m) => m.status !== 'Cobrado').map((m) => ({ ...m, project: p })))
+    .flatMap((p) => milestonesWithStatus(p).filter((m) => m.status !== 'Cobrado').map((m) => ({ ...m, project: p })))
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
 }
 

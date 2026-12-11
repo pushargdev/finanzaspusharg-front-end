@@ -13,14 +13,18 @@ const readLocal = (key) => {
 // A list kept in localStorage and mirrored to the API when the endpoint exists.
 // Until the backend ships the endpoint, data stays on this device only; once it answers,
 // items created offline are uploaded once and the server becomes the source of truth.
-export function useSyncedList(storageKey, api) {
-  const [items, setItems] = useState(() => readLocal(storageKey));
+// With { persist: false } nothing is written to localStorage (used for the vault's plain-text secrets).
+export function useSyncedList(storageKey, api, { persist = true } = {}) {
+  const [items, setItems] = useState(() => (persist ? readLocal(storageKey) : []));
   const [remote, setRemote] = useState(false);
   const inflight = useRef(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(items));
-  }, [storageKey, items]);
+    if (persist) localStorage.setItem(storageKey, JSON.stringify(items));
+    else localStorage.removeItem(storageKey);
+  }, [storageKey, items, persist]);
 
   // One reload at a time, so offline items are never uploaded twice (StrictMode runs effects twice).
   const reload = useCallback(() => {
@@ -34,7 +38,7 @@ export function useSyncedList(storageKey, api) {
       }
       if (!Array.isArray(data)) return;
       const server = data.map(norm);
-      const pending = readLocal(storageKey).filter((x) => !isMongoId(x.id));
+      const pending = itemsRef.current.filter((x) => !isMongoId(x.id));
       for (const item of pending) {
         try {
           const { id, ...body } = item;

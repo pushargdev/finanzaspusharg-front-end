@@ -89,7 +89,7 @@ function ClientForm({ initial, onSave, onCancel, onDelete }) {
   );
 }
 
-export default function ClientsView({ clients, projects, onAdd, onUpdate, onRemove, onOpenProject }) {
+export default function ClientsView({ clients, projects, onAdd, onUpdate, onRemove, onUpdateProject, onOpenProject }) {
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -113,6 +113,11 @@ export default function ClientsView({ clients, projects, onAdd, onUpdate, onRemo
   const save = (data) => {
     if (editing?.id) onUpdate(editing.id, data);
     else onAdd(data);
+    // Projects link to a client by name: carry them over when the name changes.
+    const oldName = editing?.name;
+    if (oldName && data.name && data.name !== oldName) {
+      projects.filter((p) => p.client === oldName).forEach((p) => onUpdateProject(p._id || p.id, { client: data.name }));
+    }
     setSelected(data.name);
     setEditing(null);
   };

@@ -126,10 +126,12 @@ export default function PaymentsView({ projects, transactions, team, rate, onPay
       title: m.name,
       who: m.project.name,
       method: '—',
-      amountARS: m.amountARS,
+      // Dollar-priced installments: pesos at today's rate.
+      amountARS: m.currency === 'USD' ? Math.round(m.amountUSD * rate) : m.amountARS,
       amountUSD: m.amountUSD,
       status: daysUntil(m.date) < 0 ? 'Vencido' : 'Programado',
       project: m.project,
+      milestoneId: m._id,
     }));
 
   const toRow = (t) => ({ ...t, who: t.category === REPARTO ? memberOf(t) : t.projectName || t.category });
@@ -156,7 +158,7 @@ export default function PaymentsView({ projects, transactions, team, rate, onPay
   // Row actions, shared by the phone list and the table.
   const actions = (r) =>
     r.project ? (
-      <button type="button" className="btn h-8 text-xs" onClick={() => onPay(r.project)}>
+      <button type="button" className="btn h-8 text-xs" onClick={() => onPay(r.project, r.milestoneId)}>
         Registrar
       </button>
     ) : (

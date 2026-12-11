@@ -183,6 +183,4 @@ const resource = (path) => ({
 export const tasksApi = resource('/tasks');
 export const clientsApi = resource('/clients');
 export const vaultApi = resource('/vault/items');
-export const fetchVaultMeta = () => request('/vault/meta');
-export const saveVaultMeta = (meta) => request('/vault/meta', 'PUT', meta);
 export const fetchTeam = () => request('/users');

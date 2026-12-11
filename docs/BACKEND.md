@@ -182,9 +182,12 @@ Aceptar `member` en `transactionController.createTransaction`.
 ## 6. Proyectos: agregados chicos
 
 - `contributions[].share` (Number, %) para mostrar cuánto le toca a cada uno en el proyecto.
-- `POST /api/projects/:id/payments` debería aceptar un `milestoneId` opcional y marcar ese hito
-  como `status: 'Cobrado'` en el mismo guardado. Hoy un pago suma a `paidARS` pero el hito queda
-  "Pendiente" y sigue apareciendo como vencido.
+- Hecho: `POST /api/projects/:id/payments` acepta `milestoneId`, `method`, `currency` (`ARS`|`USD`)
+  y `account` (cuenta donde entró la plata). Marca el hito como `Cobrado` con los montos cobrados y
+  guarda `account` y `milestoneId` en la transacción.
+- Cuotas de mantenimiento: son hitos con nombre `Mantenimiento · <mes año>` y `currency`
+  (`ARS`|`USD`, nuevo campo del hito). En `USD` el precio es `amountUSD` y los pesos se calculan con
+  el dólar del día del cobro; en `ARS` el precio es `amountARS` fijo.
 - `GET /api/projects` devuelve todos los proyectos a todos. Para 4 personas está bien; si los
   roles se vuelven más estrictos, filtrar por integrantes.
 

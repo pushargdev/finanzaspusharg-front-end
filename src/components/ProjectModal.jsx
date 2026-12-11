@@ -9,6 +9,28 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 const CONTRACT_OPTIONS = [['Con Contrato / Firmado', 'Firmado'], ['En Revisión', 'En revisión']];
 const FREQUENCIES = ['Mensual', 'Trimestral', 'Anual'];
+const FREQ_MONTHS = { Mensual: 1, Trimestral: 3, Anual: 12 };
+
+// Maintenance installments live in milestones; the name prefix is how we find them again.
+// `currency` USD: priced in dollars, pesos follow the rate of the day they get paid. ARS: fixed pesos.
+export const isMaintRow = (m) => (m?.name || '').startsWith('Mantenimiento · ');
+
+const monthName = (iso) =>
+  new Intl.DateTimeFormat('es-AR', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+
+// `count` installments of `amount` in `currency`, the first due on `first` (YYYY-MM-DD), then every period.
+// Day clamps to the month's end (31 Jan → 28 Feb).
+export function maintenanceInstallments(first, frequency, amount, count, currency = 'USD') {
+  const step = FREQ_MONTHS[frequency] || 1;
+  const [y, mo, d] = first.split('-').map(Number);
+  return Array.from({ length: count }, (_, i) => {
+    const month = mo - 1 + step * i;
+    const lastDay = new Date(Date.UTC(y, month + 1, 0)).getUTCDate();
+    const date = new Date(Date.UTC(y, month, Math.min(d, lastDay))).toISOString().slice(0, 10);
+    const key = currency === 'USD' ? 'amountUSD' : 'amountARS';
+    return { name: `Mantenimiento · ${monthName(date)}`, [key]: String(amount), currency, date, status: 'Pendiente' };
+  });
+}
 
 export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdateProject, projectToEdit = null, rate: liveRate = 1280 }) {
   const isEditing = !!projectToEdit;
@@ -21,6 +43,7 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
   const [budgetUSD, setBudgetUSD] = useState('');
   const [deadline, setDeadline] = useState('2026-12-31');
   const [startDate, setStartDate] = useState(today());
+  const [milestones, setMilestones] = useState([]);
   const [description, setDescription] = useState('');
   const [components, setComponents] = useState([]);
   const [componentInput, setComponentInput] = useState('');
@@ -34,6 +57,10 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
   const [hasMaintenance, setHasMaintenance] = useState(false);
   const [maintenancePercentage, setMaintenancePercentage] = useState('10');
   const [maintenanceFrequency, setMaintenanceFrequency] = useState('Mensual');
+  // Asked before generating installments: first due date, dollars per installment, how many.
+  const [feeFirstDate, setFeeFirstDate] = useState('');
+  const [feeCurrency, setFeeCurrency] = useState('USD');
+  const [feeCount, setFeeCount] = useState('');
 
   // Past date: use that day's historical rate; today/future: live rate.
   const [historicRate, setHistoricRate] = useState(null);
@@ -68,6 +95,7 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
           : '2026-12-31'
       );
       setStartDate(projectToEdit.startDate ? String(projectToEdit.startDate).slice(0, 10) : today());
+      setMilestones((projectToEdit.milestones || []).map((m) => ({ ...m, amountARS: m.amountARS || '', amountUSD: m.amountUSD || '', date: m.date ? String(m.date).slice(0, 10) : '' })));
       setDescription(projectToEdit.description || '');
       setComponents(projectToEdit.platforms || []);
       setTechTags(projectToEdit.technologies || []);
@@ -89,6 +117,7 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
       setBudgetUSD('');
       setDeadline('2026-12-31');
       setStartDate(today());
+      setMilestones([]);
       setDescription('');
       setComponents([]);
       setTechTags([]);
@@ -99,6 +128,9 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
       setMaintenancePercentage('10');
       setMaintenanceFrequency('Mensual');
     }
+    setFeeFirstDate('');
+    setFeeCurrency(projectToEdit?.milestones?.find(isMaintRow)?.currency || 'USD');
+    setFeeCount('');
   }, [projectToEdit, isOpen]);
 
   const toggleComponent = (value) => {
@@ -128,6 +160,12 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
   const addClient = () => setClients((prev) => [...prev, { name: '', lastName: '' }]);
   const removeClient = (index) => setClients((prev) => prev.filter((_, i) => i !== index));
 
+  const updateMilestone = (index, field, value) => {
+    setMilestones((prev) => prev.map((m, i) => (i === index ? { ...m, [field]: value } : m)));
+  };
+  const addMilestone = () => setMilestones((prev) => [...prev, { name: '', amountARS: '', date: deadline, status: 'Pendiente' }]);
+  const removeMilestone = (index) => setMilestones((prev) => prev.filter((_, i) => i !== index));
+
   // Helper to parse float percentages supporting both dot and comma
   const parsePct = (val) => parseFloat(String(val || 0).replace(',', '.')) || 0;
 
@@ -138,6 +176,19 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
 
   const calculatedMaintARS = hasMaintenance ? Math.round(bARSNum * (maintPctNum / 100)) : 0;
   const calculatedMaintUSD = hasMaintenance ? Math.round(bUSDNum * (maintPctNum / 100)) : 0;
+
+  const defaultFeeCount = 12 / (FREQ_MONTHS[maintenanceFrequency] || 1);
+  // Amount per installment always comes from the percentage, in the chosen currency.
+  const feeAmount = feeCurrency === 'USD' ? calculatedMaintUSD : calculatedMaintARS;
+  const feeCountNum = Math.min(120, Math.max(1, parseInt(feeCount, 10) || defaultFeeCount));
+  const maintRows = milestones.filter(isMaintRow);
+
+  // Replaces unpaid installments only: paid ones are history.
+  const generateFees = () => {
+    if (!feeFirstDate || feeAmount <= 0) return;
+    const fees = maintenanceInstallments(feeFirstDate, maintenanceFrequency, feeAmount, feeCountNum, feeCurrency);
+    setMilestones((prev) => [...prev.filter((m) => !isMaintRow(m) || m.status === 'Cobrado'), ...fees]);
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -162,9 +213,27 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
       .map((c) => ({ member: c.member.trim(), role: c.role.trim(), description: c.description.trim() }))
       .filter((c) => c.member);
 
+    const milestoneArr = milestones
+      .filter((m) => m.name.trim())
+      .map((m) => {
+        const base = { ...m, name: m.name.trim(), date: m.date || deadline };
+        // Paid installments keep what was collected; pending ones are priced in USD, pesos at today's rate.
+        if (isMaintRow(m) && m.currency === 'USD' && m.status !== 'Cobrado') {
+          const amountUSD = Math.round((parseFloat(m.amountUSD) || 0) * 100) / 100;
+          return { ...base, amountUSD, amountARS: Math.round(amountUSD * liveRate) };
+        }
+        if (isMaintRow(m) && m.status === 'Cobrado') return { ...base, amountARS: parseFloat(m.amountARS) || 0, amountUSD: parseFloat(m.amountUSD) || 0 };
+        const amountARS = parseFloat(m.amountARS) || 0;
+        return { ...base, amountARS, amountUSD: Math.round(amountARS / rate) };
+      });
+
     const projPayload = {
       name,
-      client: clientList[0].name,
+      // Keep a client renamed from Clientes; otherwise follow the first contact.
+      client:
+        projectToEdit?.client && projectToEdit.client !== (projectToEdit.clients?.[0]?.name ?? projectToEdit.client)
+          ? projectToEdit.client
+          : clientList[0].name,
       clientLastName: clientList[0].lastName,
       clients: clientList,
       category,
@@ -184,6 +253,7 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
       maintenanceAmountARS: calculatedMaintARS,
       maintenanceAmountUSD: calculatedMaintUSD,
       maintenanceFrequency,
+      milestones: milestoneArr,
     };
 
     if (isEditing) {
@@ -200,9 +270,6 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
         paidUSD: 0,
         teamCostARS: Math.round(bARS * 0.3),
         teamCostUSD: Math.round(bUSD * 0.3),
-        milestones: [
-          { name: 'Anticipo 50%', amountARS: Math.round(bARS * 0.5), amountUSD: Math.round(bUSD * 0.5), status: 'Pendiente', date: deadline }
-        ]
       };
       onAddProject(newProj);
       confetti({ particleCount: 70, spread: 70, origin: { y: 0.5 } });
@@ -308,6 +375,68 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
           </div>
         </Section>
 
+        <Section title="Hitos de cobro" hint="Se marcan como cobrados solos cuando los cobros registrados cubren su monto, en orden de fecha.">
+          <div className="flex flex-col gap-2">
+            {milestones.map((m, i) => (
+              <div key={m._id || i} className="flex flex-wrap gap-2 sm:flex-nowrap">
+                <input
+                  className="field min-w-0 flex-1"
+                  aria-label={`Nombre del hito ${i + 1}`}
+                  autoComplete="off"
+                  value={m.name}
+                  onChange={(e) => updateMilestone(i, 'name', e.target.value)}
+                  placeholder="Ej: Anticipo 50%…"
+                />
+                {isMaintRow(m) && m.currency === 'USD' ? (
+                  <Affix prefix="US$">
+                    <input
+                      className="field num w-40 pl-12"
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="any"
+                      aria-label={`Monto en dólares del hito ${i + 1}`}
+                      autoComplete="off"
+                      disabled={m.status === 'Cobrado'}
+                      value={m.amountUSD}
+                      onChange={(e) => updateMilestone(i, 'amountUSD', e.target.value)}
+                      placeholder="0"
+                    />
+                  </Affix>
+                ) : (
+                  <Affix prefix="$">
+                    <input
+                      className="field num w-40 pl-8"
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="any"
+                      aria-label={`Monto en pesos del hito ${i + 1}`}
+                      autoComplete="off"
+                      value={m.amountARS}
+                      onChange={(e) => updateMilestone(i, 'amountARS', e.target.value)}
+                      placeholder="0"
+                    />
+                  </Affix>
+                )}
+                <input
+                  className="field w-40"
+                  type="date"
+                  aria-label={`Vencimiento del hito ${i + 1}`}
+                  value={m.date}
+                  onChange={(e) => updateMilestone(i, 'date', e.target.value)}
+                />
+                <button type="button" className="btn btn-ghost btn-icon shrink-0" aria-label={`Quitar hito ${i + 1}`} onClick={() => removeMilestone(i)}>
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <button type="button" className="btn btn-ghost mt-1 h-8 self-start px-2 text-accent-ink" onClick={addMilestone}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Agregar hito
+          </button>
+        </Section>
+
         <Section title="Acuerdos">
           <div className="overflow-hidden rounded-xl border border-line">
             <Toggle
@@ -352,10 +481,41 @@ export default function ProjectModal({ isOpen, onClose, onAddProject, onUpdatePr
               <p className="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-lg bg-bg px-3 py-2.5 text-[13px]">
                 <span className="text-mute">Cobro {maintenanceFrequency.toLowerCase()}</span>
                 <span>
-                  <span className="num font-semibold text-ink">{usd(calculatedMaintUSD)}</span>
-                  <span className="num ml-2 text-mute">{ars(calculatedMaintARS)}</span>
+                  <span className="num font-semibold text-ink">{feeCurrency === 'USD' ? usd(calculatedMaintUSD) : ars(calculatedMaintARS)}</span>
+                  <span className="num ml-2 text-mute">≈ {feeCurrency === 'USD' ? ars(calculatedMaintARS) : usd(calculatedMaintUSD)}</span>
                 </span>
               </p>
+              <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                <Field label="Primer vencimiento">
+                  <input className="field" type="date" name="fee-first-date" value={feeFirstDate} onChange={(e) => setFeeFirstDate(e.target.value)} />
+                </Field>
+                <Segmented label="Cobrar en" options={[['USD', 'Dólares'], ['ARS', 'Pesos']]} value={feeCurrency} onChange={setFeeCurrency} />
+                <Field label="Cantidad de cuotas">
+                  <input
+                    className="field num"
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    max="120"
+                    step="1"
+                    name="fee-count"
+                    autoComplete="off"
+                    value={feeCount}
+                    onChange={(e) => setFeeCount(e.target.value)}
+                    placeholder={String(defaultFeeCount)}
+                  />
+                </Field>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-mute">
+                <span>
+                  {maintRows.length
+                    ? `${maintRows.length} cuotas en Hitos de cobro. Editalas ahí.${feeCurrency === 'USD' ? ' Si pagan en pesos, se toma el dólar del día.' : ''}`
+                    : 'Elegí el primer vencimiento para generar las cuotas.'}
+                </span>
+                <button type="button" className="btn h-8 px-3" disabled={!feeFirstDate || feeAmount <= 0} onClick={generateFees}>
+                  {maintRows.length ? 'Volver a generar' : 'Generar cuotas'}
+                </button>
+              </div>
             </Toggle>
           </div>
         </Section>

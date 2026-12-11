@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Plus, Check, LockKeyhole, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Check, Pencil, Trash2, Eye, EyeOff, Copy } from 'lucide-react';
 import { Avatar, CardHeader, Chip, Empty, Progress, STATUS_TONE } from './ui';
+import { milestonesWithStatus } from './HomeView';
 import { ars, usd, pct, shortDate, daysUntil, idOf } from '../lib/format';
 
 function ProjectList({ projects, selectedId, onSelect, onNew }) {
@@ -69,17 +70,100 @@ function Stat({ label, ars: a, usd: u, tone = '' }) {
   );
 }
 
+// The project's accounts (mail + password), stored encrypted in the vault.
+function ProjectAccounts({ items, onAdd, onRemove }) {
+  const [mail, setMail] = useState('');
+  const [password, setPassword] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [shown, setShown] = useState({});
+  const [copied, setCopied] = useState('');
+
+  const copy = async (it) => {
+    try {
+      await navigator.clipboard.writeText(it.password || '');
+      setCopied(it.id);
+      setTimeout(() => setCopied(''), 2000);
+    } catch {
+      setShown({ ...shown, [it.id]: true });
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      {items.length === 0 && !adding && <p className="text-[13px] text-mute">Sin mails cargados.</p>}
+      {items.map((it) => (
+        <div key={it.id} className="rounded-lg bg-sunk px-3 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate text-[13px]" translate="no">{it.username || it.name}</span>
+            <button
+              type="button"
+              className="btn btn-ghost h-7 w-7 shrink-0 px-0"
+              aria-label={`Borrar ${it.username || it.name}`}
+              onClick={() => window.confirm(`¿Borrar ${it.username || it.name} y su clave?`) && onRemove(it.id)}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <span className={`num min-w-0 flex-1 truncate text-[13px] text-soft ${shown[it.id] ? '' : 'tracking-[.12em]'}`} translate="no">
+              {shown[it.id] ? it.password || '—' : '••••••••'}
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost h-7 w-7 px-0"
+              aria-label={`${shown[it.id] ? 'Ocultar' : 'Mostrar'} clave de ${it.username || it.name}`}
+              onClick={() => setShown({ ...shown, [it.id]: !shown[it.id] })}
+            >
+              {shown[it.id] ? <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+            </button>
+            <button type="button" className="btn btn-ghost h-7 w-7 px-0" aria-label={`Copiar clave de ${it.username || it.name}`} onClick={() => copy(it)}>
+              {copied === it.id ? <Check className="h-3.5 w-3.5 text-ok" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+      ))}
+      {adding ? (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const m = mail.trim();
+            if (!m) return;
+            onAdd({ name: m, username: m, password });
+            setMail('');
+            setPassword('');
+            setAdding(false);
+          }}
+        >
+          <input className="field" type="email" aria-label="Mail" placeholder="Mail…" autoComplete="off" spellCheck={false} required value={mail} onChange={(e) => setMail(e.target.value)} />
+          <input className="field num" type="text" aria-label="Clave del mail" placeholder="Clave…" autoComplete="off" spellCheck={false} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn h-8 text-xs" onClick={() => setAdding(false)}>Cancelar</button>
+            <button type="submit" className="btn btn-p h-8 text-xs">Guardar</button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className="btn btn-ghost h-8 self-start px-2 text-accent-ink" onClick={() => setAdding(true)}>
+          <Plus className="h-4 w-4" aria-hidden="true" /> Agregar mail
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function ProjectsView({
   projects,
   transactions,
   tasks,
-  vaultCount,
+  vault,
+  me,
   selectedId,
   onSelect,
   onNew,
   onEdit,
   onDelete,
   onPay,
+  rate,
   setTab,
 }) {
   const [section, setSection] = useState('summary');
@@ -200,9 +284,11 @@ export default function ProjectsView({
                   <Empty>Sin hitos. Agregalos desde “Editar”.</Empty>
                 ) : (
                   <ol>
-                    {project.milestones.map((m, i) => {
+                    {milestonesWithStatus(project).map((m, i) => {
                       const paid = m.status === 'Cobrado';
                       const late = !paid && daysUntil(m.date) < 0;
+                      // Unpaid dollar installments: pesos follow today's rate.
+                      const inUSD = !paid && m.currency === 'USD';
                       return (
                         <li key={m._id || i} className="flex flex-wrap items-center gap-3 border-t border-line2 px-[18px] py-3.5 sm:flex-nowrap">
                           {paid ? (
@@ -218,8 +304,16 @@ export default function ProjectsView({
                               {paid ? 'Cobrado' : 'Vence'} {shortDate(m.date)}
                             </div>
                           </div>
-                          <span className="num">{ars(m.amountARS)}</span>
+                          <span className="text-right">
+                            <span className="num block">{inUSD ? usd(m.amountUSD) : ars(m.amountARS)}</span>
+                            {inUSD && <span className="num block text-xs text-mute">≈ {ars(m.amountUSD * rate)}</span>}
+                          </span>
                           <Chip tone={paid ? 'ok' : late ? 'bad' : 'neu'}>{paid ? 'Cobrado' : late ? 'Vencido' : 'Pendiente'}</Chip>
+                          {!paid && m._id && (
+                            <button type="button" className="btn h-8 px-3 text-xs" onClick={() => onPay(project, m._id)}>
+                              Cobrar
+                            </button>
+                          )}
                         </li>
                       );
                     })}
@@ -276,16 +370,12 @@ export default function ProjectsView({
               </section>
 
               <section className="card flex flex-col gap-2.5 p-[18px]">
-                <div className="flex items-center justify-between">
-                  <h2 className="h-card">Accesos</h2>
-                  <a href="#vault" onClick={() => setTab('vault')} className="text-[13px] text-accent-ink hover:text-accent-strong">
-                    Abrir bóveda
-                  </a>
-                </div>
-                <p className="flex items-center gap-2 text-[13px] text-soft">
-                  <LockKeyhole className="h-4 w-4 text-mute" aria-hidden="true" />
-                  {vaultCount(pid)} accesos guardados para este proyecto
-                </p>
+                <h2 className="h-card">Mails y claves</h2>
+                <ProjectAccounts
+                  items={vault.items.filter((v) => v.projectId === pid)}
+                  onAdd={(acc) => vault.add({ ...acc, host: '', security: '', notes: '', projectId: pid, updatedAt: new Date().toISOString(), updatedBy: me })}
+                  onRemove={vault.remove}
+                />
               </section>
             </div>
           </div>
@@ -318,10 +408,17 @@ export default function ProjectsView({
                 {txs.map((t) => (
                   <li key={t.id} className="flex flex-wrap items-center gap-3 border-t border-line2 px-[18px] py-3 first:border-t-0">
                     <span className="num w-16 text-xs text-mute">{shortDate(t.date)}</span>
-                    <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{t.title}</span>
+                      {(t.account || t.currency === 'USD') && (
+                        <span className="block truncate text-xs text-mute">
+                          {[t.method, t.currency === 'USD' ? 'en dólares' : 'en pesos', t.account && `a ${t.account}`].filter(Boolean).join(' · ')}
+                        </span>
+                      )}
+                    </span>
                     <span className={`num ${t.type === 'Ingreso' ? 'text-ok' : ''}`}>
                       {t.type === 'Ingreso' ? '+' : '−'}
-                      {ars(t.amountARS)}
+                      {t.currency === 'USD' ? usd(t.amountUSD) : ars(t.amountARS)}
                     </span>
                     <Chip tone={STATUS_TONE[t.status]}>{t.status}</Chip>
                   </li>

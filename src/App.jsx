@@ -37,7 +37,6 @@ import { useSyncedList } from './lib/useSyncedList';
 import { projectColor } from './lib/format';
 
 const TABS = new Set([...NAV.map((n) => n.id), 'settings']);
-const VAULT_IDLE_MS = 5 * 60 * 1000;
 const tabFromHash = () => {
   const h = window.location.hash.slice(1);
   return TABS.has(h) ? h : 'home';
@@ -71,22 +70,8 @@ export default function App() {
   const [isLiveConnected, setIsLiveConnected] = useState(false);
   const tasks = useSyncedList('pusharg_tasks', tasksApi);
   const clients = useSyncedList('pusharg_clients', clientsApi);
-  const vault = useSyncedList('pusharg_vault_items', vaultApi);
+  const vault = useSyncedList('pusharg_vault_items', vaultApi, { persist: false });
   const [serverTeam, setServerTeam] = useState([]);
-
-  // Vault key lives only in memory and locks itself after 5 minutes without activity.
-  const [vaultKey, setVaultKeyState] = useState(null);
-  const [lockAt, setLockAt] = useState(0);
-  const touchVault = useCallback(() => setLockAt(Date.now() + VAULT_IDLE_MS), []);
-  const setVaultKey = useCallback((key) => {
-    setVaultKeyState(key);
-    setLockAt(Date.now() + VAULT_IDLE_MS);
-  }, []);
-  useEffect(() => {
-    if (!vaultKey) return undefined;
-    const id = setInterval(() => Date.now() > lockAt && setVaultKeyState(null), 5000);
-    return () => clearInterval(id);
-  }, [vaultKey, lockAt]);
 
   // Live "dólar blue" rate (real-time from backend). Fallback while loading.
   const [dolar, setDolar] = useState({ promedio: 1280, venta: 1280, compra: 1280, fecha: null });
@@ -98,6 +83,7 @@ export default function App() {
   const [editingProject, setEditingProject] = useState(null);
   const [selectedProjectId, setSelectedProjectId] = useState(null);
   const [payingProject, setPayingProject] = useState(null);
+  const [payingMilestoneId, setPayingMilestoneId] = useState('');
   const [pickPayOpen, setPickPayOpen] = useState(false);
 
   const projects = useMemo(() => projectsRaw.map((p) => ({ ...p, color: projectColor(p) })), [projectsRaw]);
@@ -178,7 +164,6 @@ export default function App() {
   };
 
   const handleLogout = useCallback((notice = '') => {
-    setVaultKeyState(null);
     setCurrentUser(null);
     setProjects([]);
     setTransactions([]);
@@ -241,8 +226,13 @@ export default function App() {
     const amtARS = paymentData.amountARS || 0;
     const amtUSD = paymentData.amountUSD || 0;
 
+    const settle = (m) => (m._id && m._id === paymentData.milestoneId ? { ...m, status: 'Cobrado', amountARS: amtARS, amountUSD: amtUSD } : m);
     setProjects((prevProjs) =>
-      prevProjs.map((p) => ((p._id || p.id) === projId ? { ...p, paidARS: (p.paidARS || 0) + amtARS, paidUSD: (p.paidUSD || 0) + amtUSD } : p))
+      prevProjs.map((p) =>
+        (p._id || p.id) === projId
+          ? { ...p, paidARS: (p.paidARS || 0) + amtARS, paidUSD: (p.paidUSD || 0) + amtUSD, milestones: (p.milestones || []).map(settle) }
+          : p
+      )
     );
 
     // Add Income Transaction to local list
@@ -256,6 +246,9 @@ export default function App() {
       category: 'Cobro Proyecto',
       amountARS: amtARS,
       amountUSD: amtUSD,
+      currency: paymentData.currency,
+      method: paymentData.method,
+      account: paymentData.account,
       status: 'Cobrado',
       date: paymentData.date || new Date().toISOString().slice(0, 10),
     };
@@ -309,7 +302,11 @@ export default function App() {
     setSelectedProjectId(id);
     setTab('projects');
   };
-  const pay = (project) => (project ? setPayingProject(project) : setPickPayOpen(true));
+  const pay = (project, milestoneId = '') => {
+    setPayingMilestoneId(milestoneId);
+    project ? setPayingProject(project) : setPickPayOpen(true);
+  };
+  const paymentAccounts = useMemo(() => [...new Set(transactions.map((t) => t.account).filter(Boolean))], [transactions]);
 
   // If not logged in, render LoginScreen
   if (!currentUser) {
@@ -359,13 +356,15 @@ export default function App() {
             projects={projects}
             transactions={transactions}
             tasks={tasks.items}
-            vaultCount={(pid) => vault.items.filter((v) => v.projectId === pid).length}
+            vault={vault}
+            me={me}
             selectedId={selectedProjectId}
             onSelect={setSelectedProjectId}
             onNew={() => setIsNewProjectOpen(true)}
             onEdit={setEditingProject}
             onDelete={handleDeleteProject}
             onPay={pay}
+            rate={dolarRate}
             setTab={setTab}
           />
         )}
@@ -392,11 +391,12 @@ export default function App() {
             onAdd={clients.add}
             onUpdate={clients.update}
             onRemove={clients.remove}
+            onUpdateProject={handleUpdateProject}
             onOpenProject={openProject}
           />
         )}
         {tab === 'vault' && (
-          <VaultView store={vault} projects={projects} me={me} vaultKey={vaultKey} setVaultKey={setVaultKey} lockAt={lockAt} touch={touchVault} />
+          <VaultView store={vault} projects={projects} me={me} />
         )}
         {tab === 'settings' && (
           <UserSettings
@@ -433,6 +433,8 @@ export default function App() {
         onClose={() => setPayingProject(null)}
         onSubmit={handleRegisterPayment}
         fallbackRate={dolarRate}
+        initialMilestoneId={payingMilestoneId}
+        accounts={paymentAccounts}
       />
 
       <Dialog open={pickPayOpen} onClose={() => setPickPayOpen(false)} title="Registrar cobro">

@@ -1,87 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Eye, EyeOff, Copy, LockKeyhole, ShieldCheck, Pencil, Wand2 } from 'lucide-react';
+import { Plus, Eye, EyeOff, Copy, ShieldCheck, Pencil, Wand2 } from 'lucide-react';
 import { Chip, Dialog, Empty, Field } from './ui';
-import { createVaultMeta, unlockVault, seal, unseal, generatePassword } from '../lib/vaultCrypto';
-import { fetchVaultMeta, saveVaultMeta } from '../services/api';
+import { generatePassword } from '../lib/vaultCrypto';
 import { daysUntil, shortDate } from '../lib/format';
 
-const META_KEY = 'pusharg_vault_meta';
 const SECURITY = ['2FA', 'Sin 2FA', 'Token', 'Solo VPN'];
 const SECURITY_TONE = { '2FA': 'ok', 'Sin 2FA': 'warn', Token: 'neu', 'Solo VPN': 'neu' };
 const ROTATE_DAYS = 90;
-const readMeta = () => {
-  try {
-    return JSON.parse(localStorage.getItem(META_KEY));
-  } catch {
-    return null;
-  }
-};
-
-function LockScreen({ meta, onUnlock, onCreate }) {
-  const [pw, setPw] = useState('');
-  const [pw2, setPw2] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const creating = !meta;
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setError('');
-    if (creating && pw.length < 12) return setError('Usá al menos 12 caracteres. Una frase de 4 palabras funciona bien.');
-    if (creating && pw !== pw2) return setError('Las dos claves no coinciden. Escribilas de nuevo.');
-    setBusy(true);
-    try {
-      await (creating ? onCreate(pw) : onUnlock(pw));
-    } catch {
-      setError('Clave maestra incorrecta. Revisá mayúsculas y volvé a intentar.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="mx-auto flex max-w-md flex-col gap-6 py-10">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-accent-bg text-accent-ink">
-          <LockKeyhole className="h-6 w-6" aria-hidden="true" />
-        </span>
-        <h1 className="h-page">{creating ? 'Crear la bóveda del equipo' : 'Bóveda bloqueada'}</h1>
-        <p className="text-sm leading-relaxed text-mute">
-          {creating
-            ? 'Elegí una clave maestra y compartila solo con el equipo, en persona. Las claves se cifran en tu dispositivo: si se pierde la clave maestra no hay forma de recuperarlas.'
-            : 'Ingresá la clave maestra del equipo para ver los accesos.'}
-        </p>
-      </div>
-      <form onSubmit={submit} className="card flex flex-col gap-4 p-5">
-        {/* Hidden username lets password managers file the master password under a stable entry */}
-        <input type="text" name="username" autoComplete="username" value="boveda-pusharg" readOnly hidden />
-        <Field label="Clave maestra">
-          <input
-            className="field"
-            type="password"
-            name="password"
-            autoComplete={creating ? 'new-password' : 'current-password'}
-            value={pw}
-            onChange={(e) => setPw(e.target.value)}
-            required
-          />
-        </Field>
-        {creating && (
-          <Field label="Repetir clave maestra">
-            <input className="field" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} required />
-          </Field>
-        )}
-        <p aria-live="polite" className="min-h-5 text-[13px] text-bad">
-          {error}
-        </p>
-        <button type="submit" className="btn btn-p" disabled={busy}>
-          {busy ? 'Abriendo…' : creating ? 'Crear bóveda' : 'Desbloquear'}
-        </button>
-      </form>
-    </div>
-  );
-}
-
 function ItemForm({ initial, projects, onSave, onDelete, onCancel }) {
   const [f, setF] = useState({ name: '', host: '', username: '', password: '', projectId: '', security: '2FA', notes: '', ...initial });
   const [show, setShow] = useState(!initial.id);
@@ -146,7 +71,7 @@ function ItemForm({ initial, projects, onSave, onDelete, onCancel }) {
           ))}
         </select>
       </Field>
-      <Field label="Notas (también cifradas)" className="sm:col-span-2">
+      <Field label="Notas (también se cifran)" className="sm:col-span-2">
         <textarea className="field h-20 py-2" value={f.notes} onChange={set('notes')} placeholder="Códigos de recuperación, a quién pedir el 2FA…" />
       </Field>
       <div className="flex flex-wrap justify-between gap-2 sm:col-span-2">
@@ -170,67 +95,23 @@ function ItemForm({ initial, projects, onSave, onDelete, onCancel }) {
   );
 }
 
-export default function VaultView({ store, projects, me, vaultKey, setVaultKey, lockAt, touch }) {
-  const [meta, setMeta] = useState(readMeta);
-  const [plain, setPlain] = useState([]);
+export default function VaultView({ store, projects, me }) {
+  const plain = store.items;
   const [folder, setFolder] = useState('all');
   const [revealed, setRevealed] = useState({});
   const [editing, setEditing] = useState(null);
   const [toast, setToast] = useState('');
-  const [now, setNow] = useState(Date.now());
 
-  // The server copy of the meta wins, so every device derives the same key.
+  // Passwords are only in memory: hide revealed ones again after a minute.
   useEffect(() => {
-    fetchVaultMeta()
-      .then((m) => {
-        if (m?.salt) {
-          localStorage.setItem(META_KEY, JSON.stringify(m));
-          setMeta(m);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (!vaultKey) return setPlain([]);
-    let alive = true;
-    Promise.all(
-      store.items.map((it) =>
-        unseal(vaultKey, it)
-          .then((data) => ({ ...it, ...data }))
-          .catch(() => ({ ...it, name: 'No se puede leer', unreadable: true }))
-      )
-    ).then((list) => alive && setPlain(list));
-    return () => {
-      alive = false;
-    };
-  }, [vaultKey, store.items]);
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  if (!vaultKey) {
-    return (
-      <LockScreen
-        meta={meta}
-        onUnlock={async (pw) => setVaultKey(await unlockVault(pw, meta))}
-        onCreate={async (pw) => {
-          const created = await createVaultMeta(pw);
-          localStorage.setItem(META_KEY, JSON.stringify(created.meta));
-          setMeta(created.meta);
-          saveVaultMeta(created.meta).catch(() => {});
-          setVaultKey(created.key);
-        }}
-      />
-    );
-  }
+    if (!Object.values(revealed).some(Boolean)) return undefined;
+    const id = setTimeout(() => setRevealed({}), 60000);
+    return () => clearTimeout(id);
+  }, [revealed]);
 
   const count = (pid) => plain.filter((x) => (x.projectId || '') === pid).length;
   const shown = folder === 'all' ? plain : plain.filter((x) => (x.projectId || '') === folder);
   const stale = plain.filter((x) => daysUntil(x.updatedAt) < -ROTATE_DAYS);
-  const left = Math.max(0, Math.round((lockAt - now) / 1000));
   const folders = [
     ['all', 'Todos', plain.length, null],
     ...projects.filter((p) => count(p.id)).map((p) => [p.id, p.name, count(p.id), p.color]),
@@ -239,8 +120,7 @@ export default function VaultView({ store, projects, me, vaultKey, setVaultKey, 
 
   const save = async (f) => {
     const { name, host, username, password, security, notes, projectId } = f;
-    const blob = await seal(vaultKey, { name, host, username, password, security, notes });
-    const record = { ...blob, projectId, updatedAt: new Date().toISOString(), updatedBy: me };
+    const record = { name, host, username, password, security, notes, projectId, updatedAt: new Date().toISOString(), updatedBy: me };
     if (editing?.id) store.update(editing.id, record);
     else store.add(record);
     setEditing(null);
@@ -257,17 +137,13 @@ export default function VaultView({ store, projects, me, vaultKey, setVaultKey, 
   };
 
   return (
-    <div className="flex flex-col gap-5" onPointerDown={touch} onKeyDown={touch}>
+    <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="h-page">Bóveda de accesos</h1>
           <p className="mt-1 text-[13px] text-mute">Claves, tokens y cuentas de cada proyecto.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn" onClick={() => setVaultKey(null)}>
-            <LockKeyhole className="h-4 w-4" aria-hidden="true" />
-            Bloquear ahora
-          </button>
           <button type="button" className="btn btn-p" onClick={() => setEditing({ projectId: folder === 'all' ? '' : folder })}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Nuevo acceso
@@ -278,21 +154,15 @@ export default function VaultView({ store, projects, me, vaultKey, setVaultKey, 
       <div role="status" className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[10px] border border-ok/30 bg-ok-bg px-4 py-3 text-[13px]">
         <span className="flex items-center gap-2 font-medium text-ok">
           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-          Desbloqueada
+          Cifrada en el servidor
         </span>
-        <span className="text-dim">
-          Se bloquea sola en{' '}
-          <span className="num text-ink">
-            {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
-          </span>
-        </span>
-        <span className="text-dim">Cifrado en tu dispositivo: el servidor nunca ve las claves</span>
+        <span className="text-dim">La ve todo el equipo con su usuario de pushArg. Si olvidás tu clave, se resetea el usuario y no se pierde nada.</span>
         {stale.length > 0 && <span className="text-warn sm:ml-auto">{stale.length} claves para rotar</span>}
       </div>
 
       {!store.remote && (
         <p className="rounded-[10px] border border-warn/30 bg-warn-bg px-4 py-3 text-[13px] text-warn">
-          Por ahora los accesos se guardan solo en este dispositivo (cifrados). Se van a compartir con el equipo cuando el servidor tenga la bóveda.
+          No se pudo conectar con la bóveda del servidor. Lo que cargues ahora queda solo en esta pestaña hasta que vuelva la conexión.
         </p>
       )}
 

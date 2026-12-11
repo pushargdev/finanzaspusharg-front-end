@@ -3,6 +3,17 @@
 // type: 'nuevo' | 'mejora' | 'arreglo'
 export const CHANGELOG = [
   {
+    version: '1.3.0',
+    date: '2026-12-11',
+    title: 'Cuotas de mantenimiento',
+    changes: [
+      { type: 'nuevo', area: 'Proyectos', text: 'El mantenimiento genera sus cuotas: elegís el primer vencimiento, la cantidad y si se cobran en dólares o en pesos. El monto sale del porcentaje.' },
+      { type: 'nuevo', area: 'Cobros', text: 'Cada cuota tiene su botón Cobrar. Se registra el método de pago, si entró en pesos o dólares y a qué cuenta.' },
+      { type: 'mejora', area: 'Cobros', text: 'Las cuotas en dólares se pasan a pesos con el dólar del día del cobro.' },
+      { type: 'arreglo', area: 'Proyectos', text: 'Pagar una cuota ya no marca como cobrado otro hito anterior.' },
+    ],
+  },
+  {
     version: '1.2.0',
     date: '2026-12-10',
     title: 'Modo claro y mejor en celular y tablet',
